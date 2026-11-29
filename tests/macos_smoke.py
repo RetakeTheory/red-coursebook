@@ -59,7 +59,13 @@ with tempfile.TemporaryDirectory(prefix="redcoursebook-check-") as tmp:
         assets.extend(f"reshi-{size}.png" for size in [44,88,132,176])
         for asset in assets:
             with urllib.request.urlopen(base+asset,timeout=5) as r:served=r.read()
-            assert served==(ROOT/"site"/asset).read_bytes(),asset
+            expected=(ROOT/"site"/asset).read_bytes()
+            if served!=expected:
+                first=next((i for i,(a,b) in enumerate(zip(served,expected)) if a!=b),min(len(served),len(expected)))
+                with urllib.request.urlopen(base+asset,timeout=5) as r:second=r.read()
+                raise AssertionError(f"{asset}: served {len(served)} of {len(expected)} bytes, first difference at {first}, "
+                    f"got {served[first:first+16].hex()}, expected {expected[first:first+16].hex()}, "
+                    f"repeat matches={second==expected}, sealed copies in universal executable={binary.read_bytes().count(expected)}")
         subprocess.run([str(geometry),str(proc.pid),"restore"],check=True)
     with launch(dict(x=92,y=90,width=720,height=510)) as (proc,_):
         subprocess.run([str(geometry),str(proc.pid),"drag"],check=True)
