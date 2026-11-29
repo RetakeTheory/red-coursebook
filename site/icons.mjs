@@ -1,8 +1,13 @@
 const paths={
   heart:'M20 5a5 5 0 0 0-7 .3L12 6.5l-1.1-1.2A5 5 0 0 0 3.5 12L12 20.2l8.5-8.2a5 5 0 0 0-.5-7z',
   book:'M3 5c3-1 6.5-.5 9 1.2C14.5 4.5 18 4 21 5v13c-3-1-6.5-.5-9 1.2C9.5 17.5 6 17 3 18z M12 6.2v13',
-  paper:'M6 3h9l4 4v14H6z M15 3v5h4 M9 12h7 M9 16h5',
-  bookmark:'M6 4h12v17l-6-4-6 4z M9 9h6',
+  paper:'M8 3.5h6.1q.8 0 1.4.6l3.4 3.4q.6.6.6 1.4v9.6a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z M14.5 4v3.3q0 1.2 1.2 1.2H19 M9 12h6 M9 16h5',
+  bookmark:'M8 3.5h8a2 2 0 0 1 2 2v13.8q0 1.7-1.4.8L12 17l-4.6 3.1q-1.4.9-1.4-.8V5.5a2 2 0 0 1 2-2z M9 9h6',
+  study:'M3.5 5.5q4-1.4 8.5 1.5 4.5-2.9 8.5-1.5v12q-4.2-1.2-8.5 1.5-4.3-2.7-8.5-1.5z M12 7v12 M6 9l3 1 M15 10l3-1',
+  star:'M11.3 3.8q.7-1.4 1.4 0l2.2 4.5 4.9.7q1.6.2.5 1.3l-3.6 3.5.9 4.9q.2 1.5-1.1.8L12 17.2l-4.5 2.3q-1.3.7-1.1-.8l.9-4.9-3.6-3.5q-1.1-1.1.5-1.3l4.9-.7z',
+  pencil:'m5 15-.7 4.7 4.7-.8L19.6 8.4q1.1-1.1 0-2.2l-1.8-1.8q-1.1-1.1-2.2 0z M13.8 6.4l3.8 3.8',
+  underline:'M7 4v6a5 5 0 0 0 10 0V4 M5 20h14',
+  eye:'M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z M14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
   calendar:'M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5',
   device:'M3 5h18v12H3z M8 21h8 M12 17v4',
   monitor:'M3 4.5h18v14H3z M9 21h6 M12 18.5V21',
@@ -26,17 +31,23 @@ export function icon(name,extra=''){
   const s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
   s.setAttribute('class','ic '+extra);s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',paths[name]);s.append(p);return s;
 }
-export function questionText(text){
+export const blankPattern=()=>/[（(][\s\u200b\ufeff]*[)）]/gu;
+export function questionText(text,{run,blank}={}){
   const fragment=document.createDocumentFragment();
-  const empty=/[（(][\s\u200b\ufeff]*[)）]/gu;
-  let prior=0,match;
+  const empty=blankPattern();
+  let prior=0,offset=0,index=0,match;
+  function appendText(value){
+    if(value)fragment.append(run?run(value,offset):value);
+    offset+=value.length;
+  }
   while((match=empty.exec(text))!==null){
-    fragment.append(text.slice(prior,match.index));
+    appendText(text.slice(prior,match.index));
+    if(blank){fragment.append(blank(index++));prior=match.index+match[0].length;continue;}
     const s=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'line');
     s.setAttribute('class','blank-line');s.setAttribute('viewBox','0 0 60 16');s.setAttribute('preserveAspectRatio','none');
     s.setAttribute('role','img');s.setAttribute('aria-label','填空处');
     line.setAttribute('x1','2');line.setAttribute('x2','58');line.setAttribute('y1','13');line.setAttribute('y2','13');s.append(line);fragment.append(s);
     prior=match.index+match[0].length;
   }
-  fragment.append(text.slice(prior));return fragment;
+  appendText(text.slice(prior));return fragment;
 }

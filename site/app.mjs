@@ -1,20 +1,23 @@
 import {icon,questionText} from './icons.mjs';
-import {selectOption,newTest,testResult,clockText,orderSeed,orderedOptions,shownLetters,pointsPerQuestion,testCounts,testLength} from './model.mjs';
+import {selectOption,newTest,testResult,clockText,orderSeed,orderedOptions,shownLetters,pointsPerQuestion,testCounts,testLength,kinds,bookGroups} from './model.mjs';
 import {native,restore,save,flush} from './store.mjs';
 import {fitMacWindow} from './mac-window.mjs';
+import {button,el,notify,openDialog} from './ui.mjs';
+import {annotatedText,annotationTools} from './annotations.mjs';
+import {studyCard} from './study.mjs';
 
 const $=id=>document.getElementById(id);
-const el=(tag,cls='',text='')=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
-const modes={practice:'练习模式',test:'测试模式',wrong:'错题本',credits:'鸣谢'};
-const kinds={single:'单选题',multi:'多选题'};
+const modes={practice:'练习模式',test:'测试模式',study:'复习模式',wrong:'错题本',credits:'鸣谢'};
 const themes={system:['monitor','跟随系统'],light:['sun','浅色'],dark:['moon','深色']};
 const scheme=matchMedia('(prefers-color-scheme: dark)');
 const owns=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
 const bankFiles={xi:'bank.json',mao:'mao.json'},banks=new Map();
 const freshPrefs=()=>({mode:'practice',kind:'all',chapter:'all',theme:'system',place:{},
-  shuffle:false,practiceSetup:true,wrongSetup:true,testSetup:false,testFormat:'random',practiceSeed:0,practiceStarted:false,practiceEpoch:0});
+  shuffle:false,practiceSetup:true,wrongSetup:true,wrongSource:'mistakes',testSetup:false,testFormat:'random',testLayout:'single',
+  practiceSeed:0,practiceStarted:false,practiceEpoch:0});
 let bankId='xi',saved={},questions=[],byId=new Map(),chapters=new Map(),records={},prefs=freshPrefs(),exam=null;
 let review={ids:[],at:0,attempts:{},elapsed:0},practiceMs=0,tickStart=null,booted=false,busy=false;
+let reading={id:'',seen:{}},stars={},notes={},noteTools,starsOnly=false;
 const page=()=>$('desk');
 const announce=msg=>{$('announce').textContent=msg;};
 // The original bank keeps its 1.0.x storage keys so an upgrade resumes existing work.
@@ -24,7 +27,8 @@ function saveCourse(key,value){const name=bankKey(key);saved[name]=value;return 
 const setPrefs=()=>saveCourse('prefs',prefs);
 const saveLibrary=()=>save('library',{bank:bankId,theme:prefs.theme});
 const saveRecord=id=>saveCourse('q_'+id,records[id]);
-const saveReview=()=>saveCourse('review',review);
+const reviewKey=()=>prefs.wrongSource==='stars'?'review_stars':'review';
+const saveReview=()=>saveCourse(reviewKey(),review);
 const examKey=()=>prefs.testFormat==='full'?'exam_full':'exam';
 const saveExam=()=>saveCourse(examKey(),exam);
 function record(id){
@@ -35,27 +39,33 @@ function record(id){
   }
   return records[id];
 }
-const mistakes=()=>questions.filter(q=>records[q.id]?.wrong).map(q=>q.id);
-const wrongNumber=()=>mistakes().length;
+const groups=()=>bookGroups(questions,records,stars);
+const collection=()=>groups()[prefs.wrongSource];
+function updateBookCount(){
+  const sets=groups();$('wrong-count').textContent=String(sets.stars.length+sets.mistakes.length);
+}
+function enterBook(){prefs.wrongSetup=true;prefs.wrongSource=Object.keys(stars).length?'stars':'mistakes';}
+const wholePaper=()=>prefs.mode==='test'&&exam&&!exam.finished&&!prefs.testSetup&&prefs.testLayout==='whole';
 const clipped=(n,len)=>Math.max(0,Math.min(Number.isInteger(n)?n:0,len-1));
-const settingUp=()=>prefs.mode==='practice'?prefs.practiceSetup:prefs.mode==='wrong'?prefs.wrongSetup:!exam||prefs.testSetup;
+const settingUp=()=>prefs.mode==='study'?false:prefs.mode==='practice'?prefs.practiceSetup:prefs.mode==='wrong'?prefs.wrongSetup:!exam||prefs.testSetup;
 const currentSeed=()=>prefs.mode==='practice'?prefs.practiceSeed:prefs.mode==='wrong'?review.seed:exam.seed;
 const practicePool=()=>prefs.chapter==='all'?questions:questions.filter(q=>q.chapter===prefs.chapter);
 const placeKey=()=>prefs.chapter==='all'?prefs.kind:prefs.chapter+'_'+prefs.kind;
 const chapterName=c=>c.title?c.label+'　'+c.title:c.label;
 function kindCounts(){
   const counts={all:0,single:0,multi:0};
-  for(const q of practicePool()){counts.all++;counts[q.kind]++;}
+  for(const q of practicePool()){counts.all++;counts[q.kind]=(counts[q.kind]||0)+1;}
   return counts;
 }
 
 function panelIds(){
+  if(prefs.mode==='study')return questions.map(q=>q.id);
   if(prefs.mode==='test')return exam?.ids||[];
   if(prefs.mode==='wrong')return review.ids;
   return practicePool().filter(q=>prefs.kind==='all'||q.kind===prefs.kind).map(q=>q.id);
 }
 function currentIndex(ids=panelIds()){
-  const i=prefs.mode==='test'?exam?.at:prefs.mode==='wrong'?review.at:ids.indexOf(prefs.place[placeKey()]);
+  const i=prefs.mode==='test'?exam?.at:prefs.mode==='study'?ids.indexOf(reading.id):prefs.mode==='wrong'?review.at:ids.indexOf(prefs.place[placeKey()]);
   return clipped(i,ids.length);
 }
 function entry(id){
@@ -64,9 +74,10 @@ function entry(id){
   return record(id);
 }
 function status(id){
+  if(prefs.mode==='study')return reading.seen[id]?'seen':'empty';
   const e=entry(id);
-  if(e.graded)return e.picked===byId.get(id).answer?'right':'wrong';
   if(!e.picked)return 'empty';
+  if(e.graded)return e.picked===byId.get(id).answer?'right':'wrong';
   return prefs.mode==='test'?'answered':'draft';
 }
 function timerActive(){
@@ -95,38 +106,52 @@ function theme(value){
   $('theme').firstElementChild.replaceWith(icon(glyph));$('theme-caption').textContent=name;
   for(const b of $('theme-menu').children)b.setAttribute('aria-checked',String(b.dataset.theme===prefs.theme));
 }
-function button(label,glyph,action,style='ghost',disabled=false){
-  const b=el('button','pill '+style);b.type='button';b.dataset.action=action;
-  if(glyph)b.append(icon(glyph));b.append(label);b.disabled=disabled;return b;
-}
 function go(i){
   if(settingUp())return;
   const ids=panelIds();if(!ids.length)return;
   i=clipped(i,ids.length);
   if(prefs.mode==='test'){exam.at=i;if(exam.finished)exam.view='review';saveExam();}
+  else if(prefs.mode==='study'){reading.id=ids[i];saveCourse('study',reading);}
   else if(prefs.mode==='wrong'){review.at=i;saveReview();}
   else{prefs.place[placeKey()]=ids[i];setPrefs();}
+  if(wholePaper()&&page().querySelector('.whole-paper')){
+    updateTestCard(ids[i]);
+    scrollToQuestion(ids[i]);
+    return;
+  }
   render();page().scrollIntoView({block:'nearest'});const heading=page().querySelector('.question-title');heading?.focus({preventScroll:true});
 }
 function beginReview(){
-  review={ids:mistakes(),at:0,attempts:{},elapsed:0,seed:orderSeed(prefs.shuffle)};saveReview();
+  review={ids:collection(),at:0,attempts:{},elapsed:0,seed:orderSeed(prefs.shuffle)};saveReview();
 }
 function changeMode(mode){
   if(!owns(modes,mode)||prefs.mode===mode)return;
   stopClock();
   if(mode==='credits')prefs.returnMode=prefs.mode;
-  if(mode==='wrong')prefs.wrongSetup=true;
-  prefs.mode=mode;setPrefs();render();startClock();$('main').scrollTop=0;
+  if(mode==='wrong')enterBook();
+  starsOnly=false;
+  prefs.mode=mode;setPrefs();$('main').scrollTop=0;render();startClock();
 }
-function pick(letter){
-  const ids=panelIds(),q=byId.get(ids[currentIndex(ids)]);if(!q)return;
+function pick(letter,id){
+  const ids=panelIds(),q=byId.get(id||ids[currentIndex(ids)]);if(!q)return;
   const e=entry(q.id);if(e.graded)return;
   const next=selectOption(q,e.picked,letter);
-  if(prefs.mode==='test'){exam.picks[q.id]=next;saveExam();}
+  if(prefs.mode==='test'){
+    if(noteTools.selecting(q.id))return;
+    exam.picks[q.id]=next;exam.at=ids.indexOf(q.id);saveExam();
+    if(wholePaper()){
+      const card=document.getElementById('question-'+q.id);
+      for(const b of card.querySelectorAll('[data-letter]')){
+        const selected=next.includes(b.dataset.letter);
+        b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected));
+      }
+      updateTestCard(q.id);return;
+    }
+  }
   else{
     if(prefs.mode==='wrong'){review.attempts[q.id]={picked:next,graded:false};saveReview();}
     else{record(q.id).picked=next;saveRecord(q.id);}
-    if(q.kind==='single'){grade(q);return;}
+    if(q.kind!=='multi'){grade(q);return;}
   }
   render();
   page().querySelector('[data-letter="'+letter+'"]')?.focus({preventScroll:true});
@@ -147,12 +172,24 @@ function retry(){
   render();
 }
 function finish(){
-  if(!exam||exam.finished||!exam.ids.every(id=>exam.picks[id]))return;
+  if(!exam||exam.finished)return;
+  const unanswered=exam.ids.filter(id=>!exam.picks[id]).length;
+  if(!unanswered){submitExam();return;}
+  const paper=exam;
+  openDialog('现在交卷？',dialog=>{
+    dialog.append(el('p','','还有 '+unanswered+' 道题未作答，每道未答题计 0 分。交卷后可以查看答案。'));
+    const actions=el('div','action-group'),cancel=button('继续作答',null,null),submit=button('确认交卷','send',null,'primary');
+    cancel.autofocus=true;cancel.onclick=()=>dialog.close();
+    submit.onclick=()=>{dialog.close();if(paper===exam&&!paper.finished)submitExam();};
+    actions.append(cancel,submit);dialog.append(actions);
+  });
+}
+function submitExam(){
   exam.finished=Math.max(Date.now(),exam.started);exam.view='summary';
   for(const id of exam.ids){
-    if(exam.picks[id]!==byId.get(id).answer){record(id).wrong=true;saveRecord(id);}
+    if(exam.picks[id]&&exam.picks[id]!==byId.get(id).answer){record(id).wrong=true;saveRecord(id);}
   }
-  saveExam();render();$('main').scrollTop=0;announce('已交卷，得分 '+testResult(exam,byId).score+' 分');
+  saveExam();starsOnly=false;render();$('main').scrollTop=0;notify('已交卷，得分 '+testResult(exam,byId).score+' 分','award');
 }
 function shuffleOption(){
   const line=el('button','shuffle-option');line.type='button';line.dataset.action='set-shuffle';line.setAttribute('role','switch');line.setAttribute('aria-checked',String(prefs.shuffle));
@@ -174,13 +211,14 @@ function confirmPracticeReset(){
     if(dialog.returnValue!=='reset')return;
     prefs.practiceEpoch++;prefs.place={};prefs.practiceStarted=false;prefs.practiceSeed=0;practiceMs=0;
     setPrefs();render();page().querySelector('[data-action=start-practice]')?.focus({preventScroll:true});
-    announce(name+'练习进度已重置');
+    notify(name+'练习进度已重置','replay');
   },{once:true});
   actions.append(cancel,confirm);dialog.append(heading,message,actions);document.body.append(dialog);dialog.showModal();
 }
 function practiceForm(wrong){
   const box=el('article','card welcome'),sym=el('div','mode-symbol');sym.append(icon(wrong?'bookmark':'book'));
-  box.append(sym,el('h2','',wrong?'错题重练':'开始练习'),el('p','',wrong?'当前有 '+wrongNumber()+' 道错题。答对一题，错题本就少一题。':'单选点选后立即判题，多选选齐后确认答案。'));
+  const flagged=wrong&&prefs.wrongSource==='stars';
+  box.append(sym,el('h2','',wrong?(flagged?'星标题重练':'错题重练'):'开始练习'));
   if(!wrong){
     if(chapters.size){
       const label=el('label','chapter-field'),control=el('span','chapter-control'),select=el('select');
@@ -206,7 +244,34 @@ function practiceForm(wrong){
     const reset=button('重置练习进度','replay','reset-practice');
     reset.setAttribute('aria-haspopup','dialog');actions.append(reset);
   }
-  box.append(shuffleOption(),actions);return box;
+  box.append(shuffleOption(),actions);
+  if(wrong){
+    const list=el('div','collection-list');
+    for(const id of collection()){
+      const item=el('button','collection-item');
+      item.type='button';item.dataset.reviewId=id;
+      item.append(icon(flagged?'star':'replay'),questionText(byId.get(id).stem));list.append(item);
+    }
+    box.append(list);
+  }
+  return box;
+}
+function collectionTabs(){
+  const nav=el('div','segmented collection-tabs');nav.setAttribute('role','group');nav.setAttribute('aria-label','错题本分栏');
+  const sets=groups();
+  for(const [key,label,glyph,count] of [['stars','星标题','star',sets.stars.length],['mistakes','答错的题','replay',sets.mistakes.length]]){
+    const b=el('button');b.type='button';b.dataset.collection=key;b.setAttribute('aria-pressed',String(prefs.wrongSource===key));
+    b.append(icon(glyph),el('span','',label),el('span','tab-count',String(count)));nav.append(b);
+  }
+  return nav;
+}
+function layoutChoice(){
+  const group=el('div','segmented layout-choice');group.setAttribute('role','group');group.setAttribute('aria-label','作答版式');
+  for(const [value,label,glyph] of [['single','逐题','paper'],['whole','整卷','list']]){
+    const b=el('button');b.type='button';b.dataset.layout=value;b.setAttribute('aria-pressed',String(prefs.testLayout===value));
+    b.append(icon(glyph),label);group.append(b);
+  }
+  return group;
 }
 function testForm(){
   const box=el('article','card welcome'),sym=el('div','mode-symbol');sym.append(icon('paper'));
@@ -219,17 +284,17 @@ function testForm(){
     }
     box.append(choices);
   }
-  box.append(el('p','',full?'按导论至第八章的顺序作答。可以分次完成，交卷后查看成绩。':'从全册随机抽题。作答期间可以改选，交卷后查看成绩。'));
-  const single=full?questions.filter(q=>q.kind==='single').length:testCounts.single;
+  const judge=questions.some(q=>q.kind==='judge');
+  const single=full?questions.filter(q=>q.kind!=='multi').length:testCounts.single;
   const multi=full?questions.length-single:testCounts.multi;
   const list=el('div','test-rules');
-  for(const [glyph,label,value] of [['list','单选题',single+' 道'],['multiple','多选题',multi+' 道'],['award','试卷满分',(single+multi)*pointsPerQuestion+' 分']]){
+  for(const [glyph,label,value] of [['list',judge?'单选与判断':'单选题',single+' 道'],['multiple','多选题',multi+' 道'],['award','试卷满分',(single+multi)*pointsPerQuestion+' 分']]){
     const item=el('div','test-rule');item.append(icon(glyph),el('small','',label),el('strong','',value));list.append(item);
   }
   const ongoing=exam&&!exam.finished;
   const actions=el('div','action-group');actions.append(button(ongoing?'继续测试':'开始测试','next','start-test','primary'));
   if(exam?.finished)actions.append(button('上次成绩','award','summary'));
-  box.append(list,el('p','meta-note','每题 '+pointsPerQuestion+' 分。多选题须全部选对。'));
+  box.append(list,layoutChoice());
   if(!ongoing)box.append(shuffleOption());
   box.append(actions);return box;
 }
@@ -238,15 +303,16 @@ function summary(){
   score.append(el('strong','',String(r.score)),'/ '+r.max+' 分');
   box.append(el('div','badge','已交卷'),el('h2','','测试成绩'),score);
   const stats=el('div','totals');
-  for(const [label,n] of [['答对',r.right+' 题'],['答错',r.wrong+' 题'],['答题用时',clockText(exam.finished-exam.started)]]){
+  for(const [label,n] of [['答对',r.right+' 题'],['答错',r.wrong+' 题'],['未作答',r.unanswered+' 题'],['答题用时',clockText(exam.finished-exam.started)]]){
     const block=el('div','result-stat');block.append(el('span','',label),el('strong','',n));stats.append(block);
   }
   const act=el('div','action-group');act.append(button('逐题查看','book','inspect','primary'),button('再测一套','swap','setup-test'));
-  box.append(stats,act);if(r.wrong)box.append(el('p','meta-note','本次答错的题已收进错题本。'));return box;
+  box.append(stats,act);return box;
 }
 function blankWrong(){
-  const box=el('article','card welcome'),sym=el('div','mode-symbol');sym.append(icon('bookmark'));
-  box.append(sym,el('h2','','错题本是空的'),el('p','','练习或测试中答错的题会收在这里，重练答对后就能移出。'),button('去练习','book','to-practice','primary'));return box;
+  const flagged=prefs.wrongSource==='stars';
+  const box=el('article','card welcome'),sym=el('div','mode-symbol');sym.append(icon(flagged?'star':'bookmark'));
+  box.append(sym,el('h2','',flagged?'暂无星标题':'暂无错题'),button('去练习','book','to-practice','primary'));return box;
 }
 function credits(){
   const box=el('article','card credits');
@@ -301,22 +367,68 @@ function credits(){
   box.append(list,el('p','meta-note',title+'　/　MIT License'),button('返回刷题','left','return-reading'),preview);
   return box;
 }
-function questionCard(q,ids,at){
+function starButton(id){
+  const b=el('button','star-button');b.type='button';b.dataset.star=id;
+  b.append(icon('star'));paintStar(b);return b;
+}
+function paintStar(b){
+  const marked=!!stars[b.dataset.star];
+  b.setAttribute('aria-pressed',String(marked));b.setAttribute('aria-label','星标题目');
+  b.title=marked?'取消星标':'标记这道题';
+}
+function toggleStar(b){
+  const id=b.dataset.star;
+  if(stars[id])delete stars[id];else stars[id]=true;
+  saveCourse('stars',stars);updateBookCount();
+  if(prefs.mode==='wrong'&&!collection().includes(id)){
+    const i=review.ids.indexOf(id);
+    if(i>=0){review.ids.splice(i,1);review.at=clipped(i,review.ids.length);saveReview();}
+    if(!review.ids.length){stopClock();prefs.wrongSetup=true;setPrefs();}
+    render();
+  }else{
+    paintStar(b);
+    if(prefs.mode==='wrong')page().querySelector('.collection-tabs')?.replaceWith(collectionTabs());
+    const ids=panelIds();renderRight(ids,currentIndex(ids));
+  }
+  notify(stars[id]?'已标星':records[id]?.wrong?'已移回「答错的题」':'已取消星标','star');
+}
+function fieldText(q,field,node){
+  node.dataset.field=field;
+  const value=field==='stem'?q.stem:q.options.find(o=>o.key===field).text;
+  node.replaceChildren(annotatedText(value,field,notes[q.id]||[]));
+}
+function saveNotes(id,items){
+  notes[id]=items;saveCourse('notes_'+id,items);
+  const card=$('question-'+id);
+  if(!card)return;
+  for(const node of card.querySelectorAll('[data-field]'))fieldText(byId.get(id),node.dataset.field,node);
+  const b=card.querySelector('[data-notes]');
+  if(b)b.lastElementChild.textContent=items.length?'批注 '+items.length:'批注';
+}
+function questionCard(q,ids,at,whole=false){
   const e=entry(q.id),isTest=prefs.mode==='test',correct=e.picked===q.answer;
   const box=el('article','card question'),meta=el('div','question-meta'),index=el('div','index');
   const sequence=isTest||chapters.size>0;
   const number=sequence?at+1:q.number;
   const total=sequence?ids.length:questions.filter(item=>item.kind===q.kind).length;
   index.append('第',el('strong','',String(number).padStart(2,'0')),icon('slash'),String(total)+' 题');
-  meta.append(el('span','badge '+q.kind,kinds[q.kind]));
+  box.dataset.qid=q.id;box.id='question-'+q.id;
+  if(!whole)meta.append(el('span','badge '+q.kind,kinds[q.kind]));
   const chapter=chapters.get(q.chapter);
   if(chapter){
+    meta.classList.add('has-chapter');
     const tag=el('span','chapter-tag',chapterName(chapter));
     tag.title=chapterName(chapter)+' / 原题 '+kinds[q.sourceKind||q.kind]+' '+q.number;
     meta.append(tag);
   }
   meta.append(index);
-  const title=el('h2','question-title');title.tabIndex=-1;title.append(questionText(q.stem));
+  if(isTest){
+    const n=(notes[q.id]||[]).length,b=el('button','note-button');b.type='button';b.dataset.notes=q.id;
+    b.title='本题批注与划线';b.append(icon('pencil'),el('span','',n?'批注 '+n:'批注'));meta.append(b);
+  }
+  meta.append(starButton(q.id));
+  const title=el(whole?'h3':'h2','question-title');title.tabIndex=-1;
+  if(isTest)fieldText(q,'stem',title);else title.append(questionText(q.stem));
   box.append(meta,title);
   const opts=el('div','options');opts.setAttribute('role','group');opts.setAttribute('aria-label',kinds[q.kind]);
   const ordered=orderedOptions(q,currentSeed());
@@ -325,20 +437,21 @@ function questionCard(q,ids,at){
     const selected=e.picked.includes(o.key),answer=e.graded&&q.answer.includes(o.key),bad=e.graded&&selected&&!answer;
     const b=el('button','option '+q.kind+(selected?' selected':'')+(answer?' correct':'')+(bad?' incorrect':''));
     b.type='button';b.dataset.letter=o.key;b.setAttribute('aria-pressed',String(selected));b.disabled=!!e.graded;
-    const copy=el('span','copy');copy.append(questionText(o.text));
+    const copy=el('span','copy');if(isTest)fieldText(q,o.key,copy);else copy.append(questionText(o.text));
     b.append(el('span','letter',letter),copy);
     if(answer||bad){b.append(icon(answer?'correct':'mistake','result-icon'));b.setAttribute('aria-label',letter+' '+o.text+'，'+(answer?'正确选项':'误选'));}
     opts.append(b);
   }
   box.append(opts);
+  if(whole)return box;
   if(e.graded){
-    const fb=el('div','feedback'+(correct?'':' wrong')),head=el('div','feedback-head');
-    head.append(icon(correct?'correct':'mistake'),correct?'回答正确':'回答错误');
+    const fb=el('div','feedback'+(correct?'':e.picked?' wrong':' skipped')),head=el('div','feedback-head');
+    head.append(icon(correct?'correct':e.picked?'mistake':'empty'),correct?'回答正确':e.picked?'回答错误':'未作答');
     if(isTest)head.append(el('span','item-points',(correct?pointsPerQuestion:0)+' / '+pointsPerQuestion+' 分'));
     const spread=key=>shownLetters(ordered,key);
-    const detail=correct?'正确答案 '+spread(q.answer):'你的选择 '+spread(e.picked)+'　正确答案 '+spread(q.answer);
+    const detail=correct||!e.picked?'正确答案 '+spread(q.answer):'你的选择 '+spread(e.picked)+'　正确答案 '+spread(q.answer);
     fb.append(head,el('p','',detail));box.append(fb);
-  }else if(!isTest&&q.kind==='multi')box.append(el('p','meta-note','选齐后点「确认答案」。'));
+  }
   const actions=el('div','panel-actions'),next=el('div','action-group');
   actions.append(button('上一题','left','prev','ghost',at===0));
   if(isTest&&exam.finished)next.append(button('成绩','award','summary'));
@@ -347,63 +460,117 @@ function questionCard(q,ids,at){
   if(at<ids.length-1)next.append(button('下一题','next','next',!isTest&&q.kind==='multi'&&!e.graded?'ghost':'primary'));
   if(isTest&&!exam.finished){
     const filled=exam.ids.every(id=>exam.picks[id]);
-    if(at===ids.length-1||filled)next.append(button('交卷','send','finish','primary',!filled));
-    if(at===ids.length-1&&!filled)box.append(el('p','meta-note','答题卡中还有空题，点题号可返回补答。'));
+    if(at===ids.length-1||filled)next.append(button('交卷','send','finish','primary'));
   }
   if(!isTest&&at===ids.length-1&&prefs.mode==='wrong'&&e.graded)next.append(button('更新错题本','bookmark','refresh-wrong','primary'));
   actions.append(next);box.append(actions);return box;
 }
+function wholeView(ids){
+  const paper=el('div','whole-paper');
+  for(const [kind,name] of Object.entries(kinds)){
+    const indexes=ids.map((id,i)=>[byId.get(id),i]).filter(([q])=>q.kind===kind);
+    if(!indexes.length)continue;
+    const group=el('section','paper-section');
+    const header=el('header','paper-heading');
+    header.append(el('h2','',name),el('span','',indexes.length+' 道'));group.append(header);
+    for(const [q,i] of indexes)group.append(questionCard(q,ids,i,true));
+    paper.append(group);
+  }
+  return paper;
+}
+function scrollToQuestion(id){
+  const card=$('question-'+id);
+  if(!card)return;
+  card.scrollIntoView({block:'start'});
+  card.querySelector('.question-title')?.focus({preventScroll:true});
+}
+const statusNames={right:'答对',wrong:'答错',answered:'已答',draft:'待确认',empty:'未答',seen:'已揭晓'};
+function mapLabel(b,q){
+  const s=status(q.id);b.dataset.status=s;
+  b.classList.toggle('flagged',!!stars[q.id]);
+  b.setAttribute('aria-label',b.dataset.caption+'，'+(prefs.mode==='study'&&s==='empty'?'待复习':statusNames[s])+(stars[q.id]?'，已标星':''));
+}
+function updateTestCard(id){
+  const done=exam.ids.filter(key=>exam.picks[key]).length,total=exam.ids.length;
+  const counter=$('answered-count'),meter=$('progress').querySelector('[role=progressbar]');
+  if(counter)counter.textContent=done+' / '+total;
+  if(meter){meter.setAttribute('aria-valuenow',String(done));meter.firstElementChild.style.width=(100*done/total)+'%';}
+  const old=$('map').querySelector('[aria-current=true]');old?.removeAttribute('aria-current');
+  const b=$('map').querySelector('[data-goto="'+exam.at+'"]');
+  if(b){b.setAttribute('aria-current','true');mapLabel(b,byId.get(id));}
+}
 function renderRight(ids,at){
   const isTest=prefs.mode==='test',testDone=isTest&&!!exam?.finished;
+  const study=prefs.mode==='study';
   const setup=settingUp(),ongoing=isTest&&exam&&!exam.finished,fresh=setup&&prefs.mode!=='practice'&&!ongoing;
-  const done=fresh?0:ids.filter(id=>isTest?!!exam?.picks[id]:entry(id).graded).length;
-  const total=fresh?(isTest?(prefs.testFormat==='full'?questions.length:testLength):wrongNumber()):ids.length;
+  const done=fresh?0:ids.filter(id=>study?reading.seen[id]:isTest?!!exam?.picks[id]:entry(id).graded).length;
+  const total=fresh?(isTest?(prefs.testFormat==='full'?questions.length:testLength):collection().length):ids.length;
   const pair=(glyph,text,out)=>{const row=el('div','stat-pair'),label=el('span');label.append(icon(glyph),text);row.append(label,out);return row;};
-  const progress=el('output','',''+done+' / '+total),clock=el('output');clock.id='clock';clock.textContent=clockText(elapsed());
-  const meter=el('div','bar'),fill=el('span');meter.setAttribute('role','progressbar');meter.setAttribute('aria-label','答题进度');meter.setAttribute('aria-valuenow',String(done));meter.setAttribute('aria-valuemax',String(total||1));meter.setAttribute('aria-valuemin','0');fill.style.width=(total?100*done/total:0)+'%';meter.append(fill);
-  $('progress').replaceChildren(pair('progress','答题进度',progress),meter,pair('clock','答题时间',clock));
+  const progress=el('output','',''+done+' / '+total),clock=el('output');progress.id='answered-count';clock.id='clock';clock.textContent=clockText(elapsed());
+  const label=study?'复习进度':'答题进度';
+  const meter=el('div','bar'),fill=el('span');meter.setAttribute('role','progressbar');meter.setAttribute('aria-label',label);meter.setAttribute('aria-valuenow',String(done));meter.setAttribute('aria-valuemax',String(total||1));meter.setAttribute('aria-valuemin','0');fill.style.width=(total?100*done/total:0)+'%';meter.append(fill);
+  $('progress').replaceChildren(pair('progress',label,progress),meter);
+  if(!study)$('progress').append(pair('clock','答题时间',clock));
+  if(ongoing&&!setup)$('progress').append(button('交卷','send','finish','primary sheet-submit'));
   const holder=$('map');holder.replaceChildren();
-  if(setup||!ids.length){holder.append(el('p','meta-note',ongoing?'继续测试后，可在这里点题号跳转。':total?'开始作答后，可在这里点题号跳转。':'当前没有待练的错题。'));return;}
+  if(setup||!ids.length)return;
   const legend=el('div','legend');
-  const entries=isTest&&!testDone?[['current','当前'],['marked','已答'],['empty','未答']]:[['current','当前'],['correct','答对'],['mistake','答错'],['empty','未答']];
+  const entries=study?[['current','当前'],['eye','已揭晓'],['empty','待复习']]:isTest&&!testDone?[['current','当前'],['marked','已答'],['empty','未答']]:[['current','当前'],['correct','答对'],['mistake','答错'],['empty','未答']];
   for(const [glyph,text] of entries){const l=el('span');l.append(icon(glyph,glyph==='correct'?'good-mark':glyph==='mistake'?'bad-mark':''),text);legend.append(l);}
   holder.append(legend);
-  const perChapter=chapters.size>0&&(!isTest||exam.format==='full');
+  if(isTest){
+    const count=ids.filter(id=>stars[id]).length;
+    const toggle=button('只看星标 '+count,'star','filter-stars','ghost star-filter');
+    toggle.setAttribute('aria-pressed',String(starsOnly));holder.append(toggle);
+  }
+  const perChapter=chapters.size>0&&(!isTest||exam.format==='full'&&!wholePaper());
   const groups=perChapter?[...chapters.values()].map(c=>[c.id,chapterName(c)]):Object.entries(kinds);
-  const indexed=ids.map((id,i)=>[byId.get(id),i]);
+  const indexed=ids.map((id,i)=>[byId.get(id),i]).filter(([q])=>!isTest||!starsOnly||stars[q.id]);
   for(const [key,name] of groups){
     const group=indexed.filter(([q])=>(perChapter?q.chapter:q.kind)===key);if(!group.length)continue;
     holder.append(el('h3','',name));const grid=el('div','grid');
     for(const [q,i] of group){
-      const num=isTest||perChapter?i+1:q.number,s=status(q.id),b=el('button','',String(num).padStart(2,'0'));
-      b.type='button';b.dataset.goto=String(i);b.dataset.status=s;
+      const num=isTest||perChapter||study?i+1:q.number,b=el('button','',String(num).padStart(2,'0'));
+      b.type='button';b.dataset.goto=String(i);
+      b.dataset.caption=(perChapter?chapters.get(q.chapter).label+' ':'')+kinds[q.kind]+'第 '+num+' 题';mapLabel(b,q);
       if(i===at&&(!isTest||exam.view!=='summary'))b.setAttribute('aria-current','true');
-      b.setAttribute('aria-label',(perChapter?chapters.get(q.chapter).label+' ':'')+kinds[q.kind]+'第 '+num+' 题，'+({right:'答对',wrong:'答错',answered:'已答',draft:'待确认',empty:'未答'}[s]));
+      if(stars[q.id])b.append(icon('star','card-star'));
       grid.append(b);
     }
     holder.append(grid);
   }
 }
 function render(){
+  noteTools?.clear();
   const bank=banks.get(bankId);
   $('course-name').textContent=bank.course;$('term').textContent=bank.term;
   $('course-context').hidden=prefs.mode==='credits';
   for(const b of document.querySelectorAll('[data-bank]'))b.setAttribute('aria-pressed',String(b.dataset.bank===bankId));
   const counts=kindCounts();
   for(const b of $('filters').querySelectorAll('[data-kind]'))b.lastElementChild.textContent=String(counts[b.dataset.kind]);
-  $('mode-title').textContent=modes[prefs.mode];$('wrong-count').textContent=String(wrongNumber());
+  $('mode-title').textContent=modes[prefs.mode];updateBookCount();
   for(const b of document.querySelectorAll('[data-mode]')){if(prefs.mode===b.dataset.mode)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
   const onCredits=prefs.mode==='credits';$('side').hidden=onCredits;page().parentElement.classList.toggle('solo',onCredits);
   if(onCredits){$('filters').hidden=true;$('setup-button').hidden=true;page().replaceChildren(credits());return;}
   $('filters').hidden=prefs.mode!=='practice'||settingUp();for(const b of document.querySelectorAll('[data-kind]'))b.setAttribute('aria-pressed',String(b.dataset.kind===prefs.kind));
   const inTest=prefs.mode==='test';
-  $('setup-button').hidden=settingUp()||(inTest&&bankId!=='mao');
-  $('setup-label').textContent=inTest?'测试设置':'练习设置';
+  $('setup-button').hidden=settingUp()||prefs.mode==='study';
+  $('setup-label').textContent=inTest?'测试设置':prefs.mode==='wrong'?'重练设置':'练习设置';
   const ids=panelIds(),at=currentIndex(ids);
-  const card=settingUp()?(prefs.mode==='test'?testForm():prefs.mode==='wrong'&&!wrongNumber()?blankWrong():practiceForm(prefs.mode==='wrong')):
-    prefs.mode==='test'&&exam.finished&&exam.view==='summary'?summary():
-    !ids.length?blankWrong():questionCard(byId.get(ids[at]),ids,at);
-  page().replaceChildren(card);renderRight(ids,at);
+  const contents=[];
+  if(prefs.mode==='wrong')contents.push(collectionTabs());
+  if(inTest&&!settingUp()&&!exam.finished)contents.push(layoutChoice());
+  if(settingUp())contents.push(inTest?testForm():prefs.mode==='wrong'&&!collection().length?blankWrong():practiceForm(prefs.mode==='wrong'));
+  else if(inTest&&exam.finished&&exam.view==='summary')contents.push(summary());
+  else if(wholePaper())contents.push(wholeView(ids));
+  else if(prefs.mode==='study'){
+    const id=ids[at],q=byId.get(id),ch=chapters.get(q.chapter);
+    contents.push(studyCard(q,at,ids.length,ch?chapterName(ch):kinds[q.kind],starButton(id),()=>{
+      if(!reading.seen[id]){reading.seen[id]=true;reading.id=id;saveCourse('study',reading);renderRight(ids,at);}
+    }));
+  }else contents.push(ids.length?questionCard(byId.get(ids[at]),ids,at):blankWrong());
+  page().replaceChildren(...contents);renderRight(ids,at);
+  if(wholePaper()&&at)scrollToQuestion(ids[at]);
 }
 async function closeApp(){
   if(busy)return;busy=true;stopClock();
@@ -417,6 +584,21 @@ async function windowAction(name){
   if(name==='maximize'){if(await Neutralino.window.isMaximized())await Neutralino.window.unmaximize();else await Neutralino.window.maximize();}
 }
 function setHandlers(){
+  noteTools=annotationTools({active:()=>booted&&prefs.mode==='test'&&!settingUp()&&exam.view!=='summary',
+    read:id=>notes[id]||[],write:saveNotes});
+  let scrollTimer;
+  $('main').addEventListener('scroll',()=>{
+    clearTimeout(scrollTimer);
+    if(!wholePaper())return;
+    scrollTimer=setTimeout(()=>{
+      if(!wholePaper())return;
+      const rect=page().getBoundingClientRect(),main=$('main').getBoundingClientRect();
+      const card=document.elementFromPoint(rect.left+rect.width/2,main.top+68)?.closest('[data-qid]');
+      if(!card)return;
+      const at=exam.ids.indexOf(card.dataset.qid);
+      if(at>=0&&at!==exam.at){exam.at=at;saveExam();updateTestCard(card.dataset.qid);}
+    },170);
+  },{passive:true});
   for(const n of document.querySelectorAll('[data-i]'))n.replaceWith(icon(n.dataset.i,n.classList.contains('tiny-icon')?'tiny-icon':''));
   for(const [value,[glyph,name]] of Object.entries(themes)){const b=el('button');b.dataset.theme=value;b.setAttribute('role','menuitemradio');b.append(icon(glyph),name);$('theme-menu').append(b);}
   $('theme').addEventListener('click',()=>{$('theme-menu').hidden=!$('theme-menu').hidden;$('theme').setAttribute('aria-expanded',String(!$('theme-menu').hidden));});
@@ -429,13 +611,28 @@ function setHandlers(){
     if(!booted)return;
     if(b.dataset.bank){switchBank(b.dataset.bank);return;}
     if(b.dataset.mode){changeMode(b.dataset.mode);return;}
+    if(b.dataset.star){toggleStar(b);return;}
+    if(b.dataset.notes){noteTools.list(b.dataset.notes);return;}
+    if(b.dataset.collection){
+      if(b.dataset.collection===prefs.wrongSource)return;
+      stopClock();prefs.wrongSource=b.dataset.collection;prefs.wrongSetup=true;setPrefs();render();return;
+    }
+    if(b.dataset.reviewId){
+      beginReview();prefs.wrongSetup=false;setPrefs();go(review.ids.indexOf(b.dataset.reviewId));startClock();return;
+    }
+    if(b.dataset.layout){
+      if(b.dataset.layout===prefs.testLayout)return;
+      prefs.testLayout=b.dataset.layout;setPrefs();render();
+      if(!wholePaper())$('main').scrollTop=0;
+      return;
+    }
     if(b.dataset.format){
       prefs.testFormat=b.dataset.format;prefs.testSetup=true;loadExam();setPrefs();render();
       page().querySelector('[data-format="'+prefs.testFormat+'"]')?.focus({preventScroll:true});return;
     }
     if(b.dataset.kind){prefs.kind=b.dataset.kind;setPrefs();render();return;}
     if(b.dataset.goto!==undefined){go(Number(b.dataset.goto));return;}
-    if(b.dataset.letter){pick(b.dataset.letter);return;}
+    if(b.dataset.letter){pick(b.dataset.letter,b.closest('[data-qid]')?.dataset.qid);return;}
     const ids=panelIds(),at=currentIndex(ids);
     switch(b.dataset.action){
       case 'return-reading':changeMode(prefs.returnMode&&prefs.returnMode!=='credits'?prefs.returnMode:'practice');break;
@@ -444,6 +641,7 @@ function setHandlers(){
       case 'grade':grade(byId.get(ids[at]));break;
       case 'retry':retry();break;
       case 'to-practice':changeMode('practice');break;
+      case 'filter-stars':starsOnly=!starsOnly;renderRight(ids,at);$('map').querySelector('[data-action=filter-stars]')?.focus({preventScroll:true});break;
       case 'setup':stopClock();if(prefs.mode==='practice')prefs.practiceSetup=true;else if(prefs.mode==='test')prefs.testSetup=true;else prefs.wrongSetup=true;setPrefs();render();break;
       case 'reset-practice':confirmPracticeReset();break;
       case 'set-shuffle':prefs.shuffle=!prefs.shuffle;setPrefs();render();page().querySelector('[role=switch]')?.focus({preventScroll:true});break;
@@ -497,19 +695,30 @@ function openBank(id){
   bankId=id;const bank=banks.get(id);
   questions=bank.questions;byId=new Map(questions.map(q=>[q.id,q]));chapters=new Map((bank.chapters||[]).map(c=>[c.id,c]));
   prefs=freshPrefs();records={};exam=null;review={ids:[],at:0,attempts:{},elapsed:0};
+  stars={};starsOnly=false;notes={};
+  const flags=readCourse('stars')||{},study=readCourse('study')||{};
+  reading={id:byId.has(study.id)?study.id:questions[0].id,seen:{}};
   const p=readCourse('prefs')||{};
   if(owns(modes,p.mode))prefs.mode=p.mode;
-  if(['all','single','multi'].includes(p.kind))prefs.kind=p.kind;
+  if(p.kind==='all'||questions.some(q=>q.kind===p.kind))prefs.kind=p.kind;
   if(chapters.has(p.chapter))prefs.chapter=p.chapter;
   if(id==='mao'&&p.testFormat==='full')prefs.testFormat='full';
+  if(p.testLayout==='whole')prefs.testLayout='whole';
+  if(p.wrongSource==='stars')prefs.wrongSource='stars';
   if(Number.isSafeInteger(p.practiceEpoch)&&p.practiceEpoch>=0)prefs.practiceEpoch=p.practiceEpoch;
   prefs.place=p.place||{};prefs.theme=p.theme||'system';
-  if(['practice','wrong','test'].includes(p.returnMode))prefs.returnMode=p.returnMode;
+  if(['practice','wrong','test','study'].includes(p.returnMode))prefs.returnMode=p.returnMode;
   for(const key of ['shuffle','practiceSetup','wrongSetup','testSetup','practiceStarted'])if(typeof p[key]==='boolean')prefs[key]=p[key];
   prefs.practiceSeed=p.practiceSeed>>>0;
-  for(const q of questions){const r=readCourse('q_'+q.id);if(r&&typeof r.picked==='string')records[q.id]=r;}
+  for(const q of questions){
+    const r=readCourse('q_'+q.id);if(r&&typeof r.picked==='string')records[q.id]=r;
+    if(flags[q.id]===true)stars[q.id]=true;
+    if(study.seen?.[q.id])reading.seen[q.id]=true;
+    const items=readCourse('notes_'+q.id);
+    if(Array.isArray(items))notes[q.id]=items.filter(i=>i&&(i.kind==='line'||i.kind==='note')&&Array.isArray(i.parts)&&i.parts.every(p=>p&&typeof p.quote==='string'&&Number.isInteger(p.start)&&p.end>p.start));
+  }
   loadExam();
-  const last=readCourse('review');
+  const last=readCourse(reviewKey());
   if(Array.isArray(last?.ids)&&last.attempts&&last.ids.every(key=>byId.has(key)))review=last;
   else if(prefs.mode==='wrong')beginReview();
   const time=readCourse('practice_time');
@@ -520,8 +729,8 @@ function switchBank(id){
   if(id===bankId||!banks.has(id))return;
   stopClock();const mode=prefs.mode,appearance=prefs.theme;
   openBank(id);
-  prefs.mode=mode;if(mode==='wrong')prefs.wrongSetup=true;
-  theme(appearance);setPrefs();saveLibrary();render();startClock();$('main').scrollTop=0;
+  prefs.mode=mode;if(mode==='wrong')enterBook();
+  theme(appearance);setPrefs();saveLibrary();$('main').scrollTop=0;render();startClock();
 }
 async function init(){
   setHandlers();

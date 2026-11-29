@@ -11,20 +11,14 @@ openSheet.addEventListener('click',()=>{
 });
 document.getElementById('close-sheet').addEventListener('click',()=>sheet.close());
 sheet.addEventListener('click',event=>{
-  if(event.target===sheet)sheet.close();
-});
-document.addEventListener('click',event=>{
-  if(sheet.open&&event.target.closest('[data-goto]')){
-    sheet.close();
-    document.querySelector('.question-title')?.focus({preventScroll:true});
-  }
+  if(sheet.open&&(event.target===sheet||event.target.closest('[data-goto],[data-action="finish"]')))sheet.close();
 });
 new MutationObserver(()=>{openSheet.hidden=side.hidden;}).observe(side,{attributes:true,attributeFilter:['hidden']});
 const wrongCount=document.getElementById('wrong-count');
 const showWrongCount=()=>{
   const count=wrongCount.textContent;
   wrongCount.hidden=count==='0';
-  wrongCount.parentElement.setAttribute('aria-label','错题本，'+count+' 道错题');
+  wrongCount.parentElement.setAttribute('aria-label','错题本，已收录 '+count+' 题');
 };
 new MutationObserver(showWrongCount).observe(wrongCount,{childList:true,characterData:true,subtree:true});
 showWrongCount();

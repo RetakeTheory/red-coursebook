@@ -54,7 +54,8 @@ with tempfile.TemporaryDirectory(prefix="redcoursebook-check-") as tmp:
             proc.wait(timeout=10)
 
     with launch(dict(x=-480,y=75,width=2480,height=1620)) as (proc,base):
-        assets=["bank.json","mao.json","app.mjs","mac-window.mjs","style.css","reshi.jpg","miraitowa.jpg","ailing.jpg","LICENSE.txt"]
+        assets=["bank.json","mao.json","app.mjs","mac-window.mjs","style.css","ui.mjs","annotations.mjs","study.mjs",
+                "course-hand.woff2","Font-OFL.txt","reshi.jpg","miraitowa.jpg","ailing.jpg","LICENSE.txt"]
         assets.extend(f"reshi-{size}.png" for size in [44,88,132,176])
         for asset in assets:
             with urllib.request.urlopen(base+asset,timeout=5) as r:served=r.read()

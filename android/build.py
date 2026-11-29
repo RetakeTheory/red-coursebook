@@ -13,6 +13,7 @@ ROOT = ANDROID.parent
 SHARED_ASSETS = (
     "style.css", "mark.svg", "bank.json", "mao.json", "reshi.jpg", "miraitowa.jpg", "ailing.jpg",
     "reshi-44.png", "reshi-88.png", "reshi-132.png", "reshi-176.png", "LICENSE.txt",
+    "course-hand.woff2", "Font-OFL.txt",
 )
 
 

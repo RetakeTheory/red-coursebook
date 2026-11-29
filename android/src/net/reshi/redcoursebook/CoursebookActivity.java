@@ -100,9 +100,9 @@ public final class CoursebookActivity extends Activity {
     }
 
     private void applyAppearance(boolean dark) {
-        int surface = dark ? Color.rgb(28, 48, 70) : Color.WHITE;
+        int surface = dark ? Color.rgb(37, 44, 52) : Color.WHITE;
         frame.setBackgroundColor(surface);
-        book.setBackgroundColor(dark ? Color.rgb(20, 35, 54) : Color.rgb(243, 246, 250));
+        book.setBackgroundColor(dark ? Color.rgb(27, 32, 39) : Color.rgb(243, 246, 250));
         Window window = getWindow();
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
@@ -133,7 +133,8 @@ public final class CoursebookActivity extends Activity {
                 try {
                     InputStream data = getAssets().open(name);
                     String type = mimeType(name);
-                    return new WebResourceResponse(type, type.startsWith("image/") ? null : "UTF-8", data);
+                    boolean binary = type.startsWith("image/") || type.startsWith("font/");
+                    return new WebResourceResponse(type, binary ? null : "UTF-8", data);
                 } catch (IOException ignored) { /* Missing entries receive the same local 404. */ }
             }
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
@@ -147,6 +148,7 @@ public final class CoursebookActivity extends Activity {
         if (name.endsWith(".json")) return "application/json";
         if (name.endsWith(".css")) return "text/css";
         if (name.endsWith(".svg")) return "image/svg+xml";
+        if (name.endsWith(".woff2")) return "font/woff2";
         if (name.endsWith(".jpg")) return "image/jpeg";
         if (name.endsWith(".png")) return "image/png";
         return "text/plain";

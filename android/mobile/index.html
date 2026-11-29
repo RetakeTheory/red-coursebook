@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="application-version" content="{{VERSION}}">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>红课题本</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="mobile.css">
@@ -38,11 +38,12 @@
       </div>
     </header>
     <div class="workspace"><section id="desk" aria-label="题目与作答"><p>正在载入题库…</p></section></div>
-    <div class="mobile-storage"><span id="storage-status" role="status">进度保存在本机</span></div>
+    <div class="mobile-storage"><span id="storage-status" role="status"></span></div>
   </main>
   <nav class="mobile-nav" aria-label="刷题导航">
     <button data-mode="practice"><span data-i="book"></span><span>练习</span></button>
     <button data-mode="test"><span data-i="paper"></span><span>测试</span></button>
+    <button data-mode="study"><span data-i="study"></span><span>复习</span></button>
     <button data-mode="wrong"><span data-i="bookmark"></span><span>错题本</span><b id="wrong-count" aria-hidden="true">0</b></button>
     <button data-mode="credits"><span data-i="heart"></span><span>鸣谢</span></button>
   </nav>

@@ -12,7 +12,8 @@ export function save(key,value){
       failed.delete(key);
     }catch{failed.set(key,value);}
     const label=document.getElementById('storage-status');
-    label.textContent=failed.size?'有进度尚未保存':'进度保存在本机';
+    const message=failed.size?'有进度尚未保存':'';
+    if(label.textContent!==message)label.textContent=message;
     label.parentElement.dataset.error=String(!!failed.size);
   };
   pending=pending.then(write,write);
