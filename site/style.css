@@ -97,7 +97,7 @@ main{min-width:0;min-height:0;overflow:auto;padding:clamp(20px,2.6vw,38px);scrol
 .segmented button{padding:6px 12px;min-height:32px}.segmented button[aria-pressed=true]{background:var(--active);color:var(--ink);font-weight:650}
 .segmented button:hover,.star-button:hover,.note-button:hover{background:var(--accent-soft)}
 .segmented .ic,.note-button .ic{width:15px;height:15px}.collection-tabs,.layout-choice{margin:0 0 13px}.welcome .layout-choice{display:flex;width:max-content;margin-bottom:15px}
-#desk>.layout-choice{position:sticky;top:0;z-index:2}
+#progress .layout-choice{display:flex;margin:10px 0 0}#progress .layout-choice button{flex:1;padding:5px 3px}
 .tab-count{min-width:1.5em;text-align:center;font-variant-numeric:tabular-nums}.collection-tabs [data-collection=stars][aria-pressed=true]{background:var(--star-bg);color:var(--star)}
 .star-button,.note-button{min-height:34px;border:1px solid var(--line);background:var(--surface)}
 .star-button{width:34px;padding:0}.note-button{padding:0 8px}.star-button[aria-pressed=true],.star-filter[aria-pressed=true]{color:var(--star);background:var(--star-bg);border-color:var(--star)}
@@ -111,7 +111,7 @@ main{min-width:0;min-height:0;overflow:auto;padding:clamp(20px,2.6vw,38px);scrol
 .paper-heading{display:flex;align-items:baseline;gap:12px;padding:14px 22px;background:var(--nav);border-bottom:1px solid var(--line)}
 .paper-heading h2{font-size:25px;margin:0}.paper-heading>span{font:500 13px/1.4 system-ui;color:var(--muted)}
 .paper-section .question{margin:0;border:0;border-radius:0;padding:18px clamp(14px,2.1vw,30px) 20px;scroll-margin-top:6px}
-.paper-section .question+.question{border-top:1px solid var(--line)}.paper-section .question{scroll-margin-top:50px}.paper-section .question-title{font-size:clamp(18px,1.65vw,23px);margin:9px 0 12px}
+.paper-section .question+.question{border-top:1px solid var(--line)}.paper-section .question-title{font-size:clamp(18px,1.65vw,23px);margin:9px 0 12px}
 .paper-section .index{margin-left:0}.paper-section .note-button{margin-left:auto}.paper-section .option{min-height:40px}
 .question [data-field]{-webkit-user-select:text;user-select:text;cursor:text}.question .option .copy{cursor:inherit}
 .ink-line,.ink-note{text-decoration:underline;text-underline-offset:.22em;text-decoration-thickness:1.5px;text-decoration-color:var(--accent)}

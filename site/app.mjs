@@ -511,7 +511,7 @@ function renderRight(ids,at){
   const meter=el('div','bar'),fill=el('span');meter.setAttribute('role','progressbar');meter.setAttribute('aria-label',label);meter.setAttribute('aria-valuenow',String(done));meter.setAttribute('aria-valuemax',String(total||1));meter.setAttribute('aria-valuemin','0');fill.style.width=(total?100*done/total:0)+'%';meter.append(fill);
   $('progress').replaceChildren(pair('progress',label,progress),meter);
   if(!study)$('progress').append(pair('clock','答题时间',clock));
-  if(ongoing&&!setup)$('progress').append(button('交卷','send','finish','primary sheet-submit'));
+  if(ongoing&&!setup)$('progress').append(layoutChoice(),button('交卷','send','finish','primary sheet-submit'));
   const holder=$('map');holder.replaceChildren();
   if(setup||!ids.length)return;
   const legend=el('div','legend');
@@ -559,7 +559,6 @@ function render(){
   const ids=panelIds(),at=currentIndex(ids);
   const contents=[];
   if(prefs.mode==='wrong')contents.push(collectionTabs());
-  if(inTest&&!settingUp()&&!exam.finished)contents.push(layoutChoice());
   if(settingUp())contents.push(inTest?testForm():prefs.mode==='wrong'&&!collection().length?blankWrong():practiceForm(prefs.mode==='wrong'));
   else if(inTest&&exam.finished&&exam.view==='summary')contents.push(summary());
   else if(wholePaper())contents.push(wholeView(ids));
@@ -593,7 +592,7 @@ function setHandlers(){
     scrollTimer=setTimeout(()=>{
       if(!wholePaper())return;
       const rect=page().getBoundingClientRect(),main=$('main').getBoundingClientRect();
-      const card=document.elementFromPoint(rect.left+rect.width/2,main.top+68)?.closest('[data-qid]');
+      const card=document.elementFromPoint(rect.left+rect.width/2,main.top+35)?.closest('[data-qid]');
       if(!card)return;
       const at=exam.ids.indexOf(card.dataset.qid);
       if(at>=0&&at!==exam.at){exam.at=at;saveExam();updateTestCard(card.dataset.qid);}

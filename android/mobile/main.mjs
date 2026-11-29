@@ -11,7 +11,7 @@ openSheet.addEventListener('click',()=>{
 });
 document.getElementById('close-sheet').addEventListener('click',()=>sheet.close());
 sheet.addEventListener('click',event=>{
-  if(sheet.open&&(event.target===sheet||event.target.closest('[data-goto],[data-action="finish"]')))sheet.close();
+  if(sheet.open&&(event.target===sheet||event.target.closest('[data-goto],[data-layout],[data-action="finish"]')))sheet.close();
 });
 new MutationObserver(()=>{openSheet.hidden=side.hidden;}).observe(side,{attributes:true,attributeFilter:['hidden']});
 const wrongCount=document.getElementById('wrong-count');
