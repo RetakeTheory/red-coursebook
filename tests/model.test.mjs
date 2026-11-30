@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {newTest,orderSeed,orderedOptions,shownLetters,selectOption,testResult,bookGroups} from '../site/model.mjs';
+import {newTest,paperPlan,questionPoints,orderSeed,orderedOptions,shownLetters,selectOption,testResult,bookGroups} from '../site/model.mjs';
 import {filledAnswers} from '../site/study.mjs';
 const bank=JSON.parse(await readFile(new URL('../site/bank.json',import.meta.url),'utf8')).questions;
 const byId=new Map(bank.map(q=>[q.id,q]));
@@ -29,17 +29,25 @@ test('Mao chapters preserve printed numbering, options and the printed multiple-
   const special=mao.questions.find(q=>q.id==='C01S17');
   assert.deepEqual([special.sourceKind,special.kind,special.answer],['single','multi','ACE']);
 });
-test('A Mao test draws and scores only its own questions',()=>{
-  const lookup=new Map(mao.questions.map(q=>[q.id,q]));
-  for(let run=0;run<40;run++){
-    const exam=newTest(mao.questions,1000,run+1);
-    assert.equal(new Set(exam.ids).size,20);
-    assert.equal(exam.ids.filter(id=>lookup.get(id).kind==='single').length,14);
-    for(const id of exam.ids){
-      const q=lookup.get(id),opts=orderedOptions(q,exam.seed),letters=shownLetters(opts,q.answer).split('、');
-      exam.picks[id]=letters.map(l=>opts[l.charCodeAt(0)-65].key).sort().join('');
+test('Both banks draw each requested paper without repeats and award 60 for a perfect paper',()=>{
+  for(const questions of [bank,mao.questions]){
+    const lookup=new Map(questions.map(q=>[q.id,q]));
+    for(const [format,single,multi] of [['single',20,0],['multi',0,12],['mixed',10,6]]){
+      const length=single+multi,plan=paperPlan(format,questions);
+      assert.equal(plan.length,length);assert.equal(plan.max,60);
+      assert.deepEqual(plan.sections.map(s=>[s.kind,s.count,s.points]),
+        [['single',single,3],['multi',multi,5]].filter(([,count])=>count));
+      for(let run=0;run<25;run++){
+        const exam=newTest(questions,1000,run+1,format);
+        assert.equal(exam.format,format);assert.equal(exam.ids.length,length);assert.equal(new Set(exam.ids).size,length);
+        assert.deepEqual(exam.ids.map(id=>lookup.get(id).kind),[...Array(single).fill('single'),...Array(multi).fill('multi')]);
+        for(const id of exam.ids){
+          const q=lookup.get(id),opts=orderedOptions(q,exam.seed),letters=shownLetters(opts,q.answer).split('、');
+          exam.picks[id]=letters.map(l=>opts[l.charCodeAt(0)-65].key).sort().join('');
+        }
+        assert.deepEqual(testResult(exam,lookup),{right:length,wrong:0,unanswered:0,score:60,max:60});
+      }
     }
-    assert.deepEqual(testResult(exam,lookup),{right:20,wrong:0,unanswered:0,score:60,max:60});
   }
 });
 test('The full Mao exam covers every chapter once in source order and gives three points per question',()=>{
@@ -74,16 +82,14 @@ test('A presentation order never changes what an answer means',()=>{
     assert.equal(displayed.map(l=>opts[l.charCodeAt(0)-65].key).sort().join(''),q.answer);
   }
 });
-test('Each exam has fourteen different single-choice questions and six different multiple-choice questions',()=>{
-  for(let i=0;i<60;i++){
-    const e=newTest(bank,1000,17);
-    assert.equal(new Set(e.ids).size,20);assert.equal(e.ids.filter(id=>byId.get(id).kind==='single').length,14);
-    for(const id of e.ids)e.picks[id]=byId.get(id).answer;
-    assert.deepEqual(testResult(e,byId),{score:60,max:60,wrong:0,right:20,unanswered:0});
-    const multi=byId.get(e.ids[14]);e.picks[multi.id]=multi.answer.slice(1);
-    assert.deepEqual(testResult(e,byId),{score:57,max:60,wrong:1,right:19,unanswered:0});
+test('Older mixed papers keep three points for every question whether or not the format field was saved',()=>{
+  const qs=[...bank.filter(q=>q.kind==='single').slice(0,14),...bank.filter(q=>q.kind==='multi').slice(0,6)];
+  for(const format of [undefined,'random']){
+    const exam={format,ids:qs.map(q=>q.id),picks:Object.fromEntries(qs.map(q=>[q.id,q.answer]))};
+    assert.equal(questionPoints(format,'multi'),3);
+    exam.picks[qs[14].id]=qs[14].answer.slice(1);
+    assert.deepEqual(testResult(exam,byId),{right:19,wrong:1,unanswered:0,score:57,max:60});
   }
-  assert.equal(selectOption(bank[0],'A','B'),'B');assert.equal(selectOption(bank[70],'AC','A'),'C');
 });
 test('Starred errors have one home and retain their error until corrected',()=>{
   const qs=[{id:'a'},{id:'b'},{id:'c'}],errors={a:{wrong:true},b:{wrong:true}},flags={a:true,c:true};
@@ -96,12 +102,14 @@ test('Starred errors have one home and retain their error until corrected',()=>{
   assert.deepEqual(bookGroups(qs,errors,flags),{stars:['c'],mistakes:['b']});
 });
 test('Unattempted, wrong and correct answers partition an early submission',()=>{
-  const e=newTest(bank,1000,0);
-  assert.deepEqual(testResult(e,byId),{right:0,wrong:0,unanswered:20,score:0,max:60});
+  const e=newTest(bank,1000,0,'mixed');
+  assert.deepEqual(testResult(e,byId),{right:0,wrong:0,unanswered:16,score:0,max:60});
   e.picks[e.ids[0]]=byId.get(e.ids[0]).answer;
   e.picks[e.ids[1]]=byId.get(e.ids[1]).options.find(o=>o.key!==byId.get(e.ids[1]).answer).key;
-  e.picks[e.ids[14]]='';
-  assert.deepEqual(testResult(e,byId),{right:1,wrong:1,unanswered:18,score:3,max:60});
+  e.picks[e.ids[10]]=byId.get(e.ids[10]).answer;
+  e.picks[e.ids[11]]=byId.get(e.ids[11]).answer.slice(1);
+  e.picks[e.ids[12]]='';
+  assert.deepEqual(testResult(e,byId),{right:2,wrong:2,unanswered:12,score:8,max:60});
 });
 test('Review masks contain the canonical answer texts, including separate blanks',()=>{
   for(const q of [...bank,...mao.questions]){
@@ -110,9 +118,10 @@ test('Review masks contain the canonical answer texts, including separate blanks
   }
   assert.deepEqual(filledAnswers(byId.get('S08')),['依循','目标']);
 });
-test('Judgment questions participate in the fourteen single-response slots',()=>{
-  const pool=[...bank.slice(0,12),...bank.slice(12,14).map(q=>({...q,kind:'judge'})),...bank.slice(70,76)];
-  const e=newTest(pool);assert.equal(e.ids.length,20);
-  assert.equal(pool.filter(q=>q.kind==='judge'&&e.ids.includes(q.id)).length,2);
-  assert.equal(selectOption(pool[12],'A','B'),'B');
+test('Single-choice slots contain only single-choice questions',()=>{
+  const pool=[...bank,...bank.slice(0,25).map(q=>({...q,id:'judge-'+q.id,kind:'judge'}))];
+  for(const format of ['single','mixed']){
+    const e=newTest(pool,1000,0,format);assert.ok(e.ids.every(id=>byId.has(id)));
+  }
+  assert.equal(selectOption(bank[0],'A','B'),'B');assert.equal(selectOption(bank[70],'AC','A'),'C');
 });

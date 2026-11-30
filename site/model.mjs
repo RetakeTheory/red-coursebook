@@ -1,7 +1,26 @@
-export const pointsPerQuestion=3;
 export const kinds={single:'单选题',multi:'多选题',judge:'判断题'};
-export const testCounts={single:14,multi:6};
-export const testLength=testCounts.single+testCounts.multi;
+export const randomPapers={
+  single:{name:'单选卷',counts:{single:20}},
+  multi:{name:'多选卷',counts:{multi:12}},
+  mixed:{name:'混合卷',counts:{single:10,multi:6}}
+};
+export function questionPoints(format,kind){
+  return kind==='multi'&&(format==='multi'||format==='mixed')?5:3;
+}
+export function paperPlan(format,questions){
+  let counts;
+  if(format==='full'){
+    counts={};
+    for(const {kind} of questions)counts[kind]=(counts[kind]||0)+1;
+  }else if(format==='random'){
+    // Saved random papers from 1.4 and earlier keep their original marking scheme.
+    counts={single:14,multi:6};
+  }else{
+    counts=randomPapers[format].counts;
+  }
+  const sections=Object.entries(counts).map(([kind,count])=>({kind,count,points:questionPoints(format,kind)}));
+  return {sections,length:sections.reduce((sum,s)=>sum+s.count,0),max:sections.reduce((sum,s)=>sum+s.count*s.points,0)};
+}
 export function bookGroups(questions,records,stars){
   const groups={stars:[],mistakes:[]};
   for(const {id} of questions){
@@ -47,15 +66,29 @@ export function shownLetters(options,canonical){
   options.forEach((option,index)=>{if(canonical.includes(option.key))letters.push(String.fromCharCode(65+index));});
   return letters.join('、');
 }
-export function newTest(bank,now=Date.now(),seed=0,format='random'){
-  const pool=type=>bank.filter(q=>q.kind===type).map(q=>q.id);
-  const ids=format==='full'?bank.map(q=>q.id):[...sample([...pool('single'),...pool('judge')],testCounts.single),...sample(pool('multi'),testCounts.multi)];
+export function newTest(bank,now=Date.now(),seed=0,format='single'){
+  let ids=[];
+  if(format==='full')ids=bank.map(q=>q.id);
+  else{
+    const paper=randomPapers[format];
+    if(!paper)throw Error('未知的随机卷型');
+    for(const [kind,count] of Object.entries(paper.counts)){
+      const pool=bank.filter(q=>q.kind===kind).map(q=>q.id);
+      ids.push(...sample(pool,count));
+    }
+  }
   return {format,ids,picks:{},at:0,started:now,finished:0,view:'answer',seed};
 }
 export function testResult(exam,byId){
-  const right=exam.ids.filter(id=>exam.picks[id]===byId.get(id).answer).length;
-  const unanswered=exam.ids.filter(id=>!exam.picks[id]).length;
-  return {right,wrong:exam.ids.length-right-unanswered,unanswered,score:pointsPerQuestion*right,max:pointsPerQuestion*exam.ids.length};
+  const result={right:0,wrong:0,unanswered:0,score:0,max:0};
+  for(const id of exam.ids){
+    const question=byId.get(id),points=questionPoints(exam.format,question.kind),pick=exam.picks[id];
+    result.max+=points;
+    if(!pick)result.unanswered++;
+    else if(pick===question.answer){result.right++;result.score+=points;}
+    else result.wrong++;
+  }
+  return result;
 }
 export function clockText(ms){
   const s=Math.max(0,Math.floor(ms/1000)),pad=n=>String(n).padStart(2,'0');

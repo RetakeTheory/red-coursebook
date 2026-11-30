@@ -1,5 +1,5 @@
 import {icon,questionText} from './icons.mjs';
-import {selectOption,newTest,testResult,clockText,orderSeed,orderedOptions,shownLetters,pointsPerQuestion,testCounts,testLength,kinds,bookGroups} from './model.mjs';
+import {selectOption,newTest,testResult,clockText,orderSeed,orderedOptions,shownLetters,questionPoints,paperPlan,randomPapers,kinds,bookGroups} from './model.mjs';
 import {native,restore,save,flush} from './store.mjs';
 import {fitMacWindow} from './mac-window.mjs';
 import {button,el,notify,openDialog} from './ui.mjs';
@@ -13,7 +13,7 @@ const scheme=matchMedia('(prefers-color-scheme: dark)');
 const owns=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
 const bankFiles={xi:'bank.json',mao:'mao.json'},banks=new Map();
 const freshPrefs=()=>({mode:'practice',kind:'all',chapter:'all',theme:'system',place:{},
-  shuffle:false,practiceSetup:true,wrongSetup:true,wrongSource:'mistakes',testSetup:false,testFormat:'random',testLayout:'single',
+  shuffle:false,practiceSetup:true,wrongSetup:true,wrongSource:'mistakes',testSetup:false,testFormat:'single',testLayout:'single',
   practiceSeed:0,practiceStarted:false,practiceEpoch:0});
 let bankId='xi',saved={},questions=[],byId=new Map(),chapters=new Map(),records={},prefs=freshPrefs(),exam=null;
 let review={ids:[],at:0,attempts:{},elapsed:0},practiceMs=0,tickStart=null,booted=false,busy=false;
@@ -29,8 +29,8 @@ const saveLibrary=()=>save('library',{bank:bankId,theme:prefs.theme});
 const saveRecord=id=>saveCourse('q_'+id,records[id]);
 const reviewKey=()=>prefs.wrongSource==='stars'?'review_stars':'review';
 const saveReview=()=>saveCourse(reviewKey(),review);
-const examKey=()=>prefs.testFormat==='full'?'exam_full':'exam';
-const saveExam=()=>saveCourse(examKey(),exam);
+const examKey=format=>format==='random'?'exam':'exam_'+format;
+const saveExam=()=>saveCourse(examKey(prefs.testFormat),exam);
 function record(id){
   const r=records[id];
   // One preference write resets every practice answer, including older unversioned saves.
@@ -275,25 +275,36 @@ function layoutChoice(){
 }
 function testForm(){
   const box=el('article','card welcome'),sym=el('div','mode-symbol');sym.append(icon('paper'));
-  const mao=bankId==='mao',full=prefs.testFormat==='full';
-  box.append(sym,el('h2','',mao?'全册测试':'随机组卷'));
-  if(mao){
-    const choices=el('div','course-switch test-formats');choices.setAttribute('role','group');choices.setAttribute('aria-label','选择毛概试卷');
-    for(const [value,label] of [['random','全册随机 '+testLength+' 题'],['full','全做 '+questions.length+' 题']]){
-      const b=el('button','',label);b.type='button';b.dataset.format=value;b.setAttribute('aria-pressed',String(value===prefs.testFormat));choices.append(b);
-    }
-    box.append(choices);
+  box.append(sym,el('h2','','选择试卷'));
+  const choices=el('div','setup-kinds paper-choices');
+  choices.setAttribute('role','group');choices.setAttribute('aria-label','随机试卷');
+  for(const [format,paper] of Object.entries(randomPapers)){
+    const b=el('button','type-choice');b.type='button';b.dataset.format=format;
+    b.setAttribute('aria-pressed',String(format===prefs.testFormat));
+    const counts=Object.entries(paper.counts).map(([kind,n])=>(kind==='single'?'单选':'多选')+' '+n+' 题');
+    const detail=el('span','paper-counts');
+    for(const label of counts)detail.append(el('span','',label));
+    b.setAttribute('aria-label',paper.name+'，'+counts.join('，'));
+    b.append(el('strong','',paper.name),detail);choices.append(b);
   }
-  const judge=questions.some(q=>q.kind==='judge');
-  const single=full?questions.filter(q=>q.kind!=='multi').length:testCounts.single;
-  const multi=full?questions.length-single:testCounts.multi;
+  box.append(choices);
+  if(bankId==='mao'){
+    const full=button('全做 '+questions.length+' 题','book',null,'ghost full-paper-choice');
+    full.dataset.format='full';full.setAttribute('aria-pressed',String(prefs.testFormat==='full'));box.append(full);
+  }
+  const plan=paperPlan(prefs.testFormat,questions);
   const list=el('div','test-rules');
-  for(const [glyph,label,value] of [['list',judge?'单选与判断':'单选题',single+' 道'],['multiple','多选题',multi+' 道'],['award','试卷满分',(single+multi)*pointsPerQuestion+' 分']]){
-    const item=el('div','test-rule');item.append(icon(glyph),el('small','',label),el('strong','',value));list.append(item);
+  for(const {kind,count,points} of plan.sections){
+    const item=el('div','test-rule');
+    const value=el('strong','rule-value');value.append(el('span','',count+' 题'),' × ',el('span','',points+' 分'));
+    item.append(icon(kind==='multi'?'multiple':'list'),el('small','',kinds[kind]),value);list.append(item);
   }
+  const total=el('div','test-rule');total.append(icon('award'),el('small','','试卷满分'),el('strong','',plan.max+' 分'));list.append(total);
   const ongoing=exam&&!exam.finished;
   const actions=el('div','action-group');actions.append(button(ongoing?'继续测试':'开始测试','next','start-test','primary'));
   if(exam?.finished)actions.append(button('上次成绩','award','summary'));
+  const legacy=storedExam('random');
+  if(legacy)actions.append(button(legacy.finished?'查看旧版成绩':'继续旧版试卷','clock','open-legacy-test'));
   box.append(list,layoutChoice());
   if(!ongoing)box.append(shuffleOption());
   box.append(actions);return box;
@@ -301,7 +312,9 @@ function testForm(){
 function summary(){
   const box=el('article','card summary'),r=testResult(exam,byId),score=el('div','score-large');
   score.append(el('strong','',String(r.score)),'/ '+r.max+' 分');
-  box.append(el('div','badge','已交卷'),el('h2','','测试成绩'),score);
+  const name=randomPapers[exam.format]?.name||(exam.format==='full'?'全册试卷':'旧版试卷');
+  const badge=el('div','badge paper-badge');badge.append(name,icon('slash'),'已交卷');
+  box.append(badge,el('h2','','测试成绩'),score);
   const stats=el('div','totals');
   for(const [label,n] of [['答对',r.right+' 题'],['答错',r.wrong+' 题'],['未作答',r.unanswered+' 题'],['答题用时',clockText(exam.finished-exam.started)]]){
     const block=el('div','result-stat');block.append(el('span','',label),el('strong','',n));stats.append(block);
@@ -447,7 +460,10 @@ function questionCard(q,ids,at,whole=false){
   if(e.graded){
     const fb=el('div','feedback'+(correct?'':e.picked?' wrong':' skipped')),head=el('div','feedback-head');
     head.append(icon(correct?'correct':e.picked?'mistake':'empty'),correct?'回答正确':e.picked?'回答错误':'未作答');
-    if(isTest)head.append(el('span','item-points',(correct?pointsPerQuestion:0)+' / '+pointsPerQuestion+' 分'));
+    if(isTest){
+      const points=questionPoints(exam.format,q.kind);
+      head.append(el('span','item-points',(correct?points:0)+' / '+points+' 分'));
+    }
     const spread=key=>shownLetters(ordered,key);
     const detail=correct||!e.picked?'正确答案 '+spread(q.answer):'你的选择 '+spread(e.picked)+'　正确答案 '+spread(q.answer);
     fb.append(head,el('p','',detail));box.append(fb);
@@ -504,7 +520,7 @@ function renderRight(ids,at){
   const study=prefs.mode==='study';
   const setup=settingUp(),ongoing=isTest&&exam&&!exam.finished,fresh=setup&&prefs.mode!=='practice'&&!ongoing;
   const done=fresh?0:ids.filter(id=>study?reading.seen[id]:isTest?!!exam?.picks[id]:entry(id).graded).length;
-  const total=fresh?(isTest?(prefs.testFormat==='full'?questions.length:testLength):collection().length):ids.length;
+  const total=fresh?(isTest?paperPlan(prefs.testFormat,questions).length:collection().length):ids.length;
   const pair=(glyph,text,out)=>{const row=el('div','stat-pair'),label=el('span');label.append(icon(glyph),text);row.append(label,out);return row;};
   const progress=el('output','',''+done+' / '+total),clock=el('output');progress.id='answered-count';clock.id='clock';clock.textContent=clockText(elapsed());
   const label=study?'复习进度':'答题进度';
@@ -626,7 +642,7 @@ function setHandlers(){
       return;
     }
     if(b.dataset.format){
-      prefs.testFormat=b.dataset.format;prefs.testSetup=true;loadExam();setPrefs();render();
+      showTestSetup(b.dataset.format);
       page().querySelector('[data-format="'+prefs.testFormat+'"]')?.focus({preventScroll:true});return;
     }
     if(b.dataset.kind){prefs.kind=b.dataset.kind;setPrefs();render();return;}
@@ -641,14 +657,22 @@ function setHandlers(){
       case 'retry':retry();break;
       case 'to-practice':changeMode('practice');break;
       case 'filter-stars':starsOnly=!starsOnly;renderRight(ids,at);$('map').querySelector('[data-action=filter-stars]')?.focus({preventScroll:true});break;
-      case 'setup':stopClock();if(prefs.mode==='practice')prefs.practiceSetup=true;else if(prefs.mode==='test')prefs.testSetup=true;else prefs.wrongSetup=true;setPrefs();render();break;
+      case 'setup':
+        if(prefs.mode==='test'){showTestSetup();break;}
+        stopClock();if(prefs.mode==='practice')prefs.practiceSetup=true;else prefs.wrongSetup=true;setPrefs();render();break;
       case 'reset-practice':confirmPracticeReset();break;
       case 'set-shuffle':prefs.shuffle=!prefs.shuffle;setPrefs();render();page().querySelector('[role=switch]')?.focus({preventScroll:true});break;
       case 'start-practice':
         if(!prefs.practiceStarted||!!prefs.practiceSeed!==prefs.shuffle)prefs.practiceSeed=orderSeed(prefs.shuffle);
         prefs.practiceSetup=false;prefs.practiceStarted=true;setPrefs();render();startClock();break;
       case 'start-wrong':beginReview();prefs.wrongSetup=false;setPrefs();render();startClock();break;
-      case 'setup-test':prefs.testSetup=true;setPrefs();render();break;
+      case 'setup-test':showTestSetup();break;
+      case 'open-legacy-test':{
+        const previous=storedExam('random');if(!previous)break;
+        exam=previous;prefs.testFormat='random';prefs.testSetup=false;starsOnly=false;
+        if(exam.finished){exam.view='summary';saveExam();}
+        setPrefs();render();break;
+      }
       case 'start-test':
         if(!exam||exam.finished){exam=newTest(questions,Date.now(),orderSeed(prefs.shuffle),prefs.testFormat);saveExam();}
         prefs.testSetup=false;setPrefs();render();break;
@@ -685,10 +709,19 @@ function setHandlers(){
     Neutralino.events.on('windowClose',closeApp);
   }
 }
-function loadExam(){
-  const test=readCourse(examKey()),length=prefs.testFormat==='full'?questions.length:testLength;
-  exam=Array.isArray(test?.ids)&&(test.format??'random')===prefs.testFormat&&test.ids.length===length&&
+function storedExam(format){
+  const test=readCourse(examKey(format));
+  if(!test)return null;
+  const length=paperPlan(format,questions).length;
+  return Array.isArray(test.ids)&&(test.format??'random')===format&&test.ids.length===length&&
     new Set(test.ids).size===length&&test.ids.every(id=>byId.has(id))&&test.picks?test:null;
+}
+function showTestSetup(format=prefs.testFormat){
+  // The old random paper can be resumed or reviewed, but new papers use one of the current formats.
+  const entering=!settingUp();
+  prefs.testFormat=format==='random'?'single':format;
+  prefs.testSetup=true;starsOnly=false;exam=storedExam(prefs.testFormat);setPrefs();render();
+  if(entering)$('main').scrollTop=0;
 }
 function openBank(id){
   bankId=id;const bank=banks.get(id);
@@ -701,7 +734,8 @@ function openBank(id){
   if(owns(modes,p.mode))prefs.mode=p.mode;
   if(p.kind==='all'||questions.some(q=>q.kind===p.kind))prefs.kind=p.kind;
   if(chapters.has(p.chapter))prefs.chapter=p.chapter;
-  if(id==='mao'&&p.testFormat==='full')prefs.testFormat='full';
+  if(owns(randomPapers,p.testFormat)||(id==='mao'&&p.testFormat==='full'))prefs.testFormat=p.testFormat;
+  else if((p.testFormat==null||p.testFormat==='random')&&!p.testSetup&&storedExam('random'))prefs.testFormat='random';
   if(p.testLayout==='whole')prefs.testLayout='whole';
   if(p.wrongSource==='stars')prefs.wrongSource='stars';
   if(Number.isSafeInteger(p.practiceEpoch)&&p.practiceEpoch>=0)prefs.practiceEpoch=p.practiceEpoch;
@@ -716,7 +750,7 @@ function openBank(id){
     const items=readCourse('notes_'+q.id);
     if(Array.isArray(items))notes[q.id]=items.filter(i=>i&&(i.kind==='line'||i.kind==='note')&&Array.isArray(i.parts)&&i.parts.every(p=>p&&typeof p.quote==='string'&&Number.isInteger(p.start)&&p.end>p.start));
   }
-  loadExam();
+  exam=storedExam(prefs.testFormat);
   const last=readCourse(reviewKey());
   if(Array.isArray(last?.ids)&&last.attempts&&last.ids.every(key=>byId.has(key)))review=last;
   else if(prefs.mode==='wrong')beginReview();
