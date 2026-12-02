@@ -3,9 +3,59 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {newTest,paperPlan,questionPoints,orderSeed,orderedOptions,shownLetters,selectOption,testResult,bookGroups} from '../site/model.mjs';
 import {filledAnswers} from '../site/study.mjs';
+import {gradedEvidence,measureReadiness,practiceDay,restoredEvidence} from '../site/readiness.mjs';
 const bank=JSON.parse(await readFile(new URL('../site/bank.json',import.meta.url),'utf8')).questions;
 const byId=new Map(bank.map(q=>[q.id,q]));
 const mao=JSON.parse(await readFile(new URL('../site/mao.json',import.meta.url),'utf8'));
+
+test('A graded attempt earns coverage, a correct verdict and then cross-day consolidation',()=>{
+  const it=bank[0],records={[it.id]:{practiceEpoch:0}},row=records[it.id];
+  const day=practiceDay(new Date(2026,10,30,23,57)),next=practiceDay(new Date(2026,11,1,0,5));
+  assert.equal(day,20261130);assert.equal(next,20261201);
+  const answer=(correct,date)=>{row.readiness=gradedEvidence(row.readiness,correct,date);};
+  const result=()=>measureReadiness([it],records,0).percent;
+  assert.equal(result(),0);
+  answer(false,day);assert.equal(result(),20);
+  answer(true,day);assert.equal(result(),70);
+  answer(true,day);answer(true,day-1);assert.equal(result(),70);
+  answer(true,next);assert.equal(result(),100);
+  answer(true,next);assert.equal(result(),100);
+  answer(false,next);assert.equal(result(),20);
+  answer(true,next);assert.equal(result(),70);
+  answer(true,next+1);assert.equal(result(),100);
+  assert.equal(measureReadiness([it],records,1).percent,0);
+});
+
+test('Legacy graded work earns its known verdict without inventing a practice date or counting drafts',()=>{
+  const correct=restoredEvidence({graded:true,picked:'BD'},'BD');
+  assert.deepEqual(correct,{correct:true,firstCorrectDay:null,consolidated:false});
+  assert.equal(restoredEvidence({graded:true,picked:'BA'},'BD').correct,false);
+  assert.equal(restoredEvidence({graded:true,picked:'BD',wrong:true},'BD').correct,false);
+  assert.equal(restoredEvidence({graded:false,picked:'B',wrong:true},'BD'),null);
+  assert.equal(restoredEvidence({graded:true,picked:''},'BD'),null);
+  const dated=gradedEvidence(correct,true,20261130);
+  assert.equal(dated.consolidated,false);
+  assert.equal(restoredEvidence({readiness:dated,graded:false,picked:''},'BD'),dated);
+  assert.equal(gradedEvidence(dated,true,20261201).consolidated,true);
+});
+
+test('Full-bank readiness gives partial credit and only reports 100 when every question is consolidated',()=>{
+  const records={};
+  assert.equal(measureReadiness([],records,0).percent,0);
+  for(const questions of [bank,mao.questions]){
+    const total=questions.length,first=questions[0].id;
+    records[first]={readiness:gradedEvidence(null,false,20261130)};
+    assert.ok(measureReadiness(questions,records,0).percent>0);
+    for(const {id} of questions)records[id]={readiness:gradedEvidence(null,true,20261130)};
+    assert.deepEqual(measureReadiness(questions,records,0),{total,attempted:total,correct:total,consolidated:0,percent:70});
+    for(const {id} of questions.slice(1))records[id].readiness=gradedEvidence(records[id].readiness,true,20261201);
+    const almost=measureReadiness(questions,records,0);
+    assert.equal(almost.consolidated,total-1);assert.ok(almost.percent<100);
+    records[first].readiness=gradedEvidence(records[first].readiness,true,20261201);
+    assert.equal(measureReadiness(questions,records,0).percent,100);
+  }
+});
+
 test('Mao chapters preserve printed numbering, options and the printed multiple-answer exception',()=>{
   assert.equal(mao.questions.length,340);
   assert.equal(new Set(mao.questions.map(q=>q.id)).size,340);

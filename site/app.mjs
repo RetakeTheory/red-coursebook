@@ -5,6 +5,7 @@ import {fitMacWindow} from './mac-window.mjs';
 import {button,el,notify,openDialog} from './ui.mjs';
 import {annotatedText,annotationTools} from './annotations.mjs';
 import {studyCard} from './study.mjs';
+import {practiceDay,restoredEvidence,gradedEvidence,measureReadiness,createReadinessPanel} from './readiness.mjs';
 
 const $=id=>document.getElementById(id);
 const modes={practice:'练习模式',test:'测试模式',study:'复习模式',wrong:'错题本',credits:'鸣谢'};
@@ -18,6 +19,7 @@ const freshPrefs=()=>({mode:'practice',kind:'all',chapter:'all',theme:'system',p
 let bankId='xi',saved={},questions=[],byId=new Map(),chapters=new Map(),records={},prefs=freshPrefs(),exam=null;
 let review={ids:[],at:0,attempts:{},elapsed:0},practiceMs=0,tickStart=null,booted=false,busy=false;
 let reading={id:'',seen:{}},stars={},notes={},noteTools,starsOnly=false;
+const readiness=createReadinessPanel();
 const page=()=>$('desk');
 const announce=msg=>{$('announce').textContent=msg;};
 // The original bank keeps its 1.0.x storage keys so an upgrade resumes existing work.
@@ -161,6 +163,7 @@ function grade(q){
   const e=entry(q.id),r=record(q.id);
   if(!e.picked||e.graded)return;
   e.graded=true;r.wrong=e.picked!==q.answer;
+  r.readiness=gradedEvidence(r.readiness,!r.wrong,practiceDay());
   if(prefs.mode==='wrong'){r.picked=e.picked;r.graded=true;saveReview();}
   saveRecord(q.id);render();
   announce((r.wrong?'回答错误，正确答案 ':'回答正确，答案 ')+shownLetters(orderedOptions(q,currentSeed()),q.answer));
@@ -184,12 +187,25 @@ function finish(){
     actions.append(cancel,submit);dialog.append(actions);
   });
 }
-function submitExam(){
-  exam.finished=Math.max(Date.now(),exam.started);exam.view='summary';
-  for(const id of exam.ids){
-    if(exam.picks[id]&&exam.picks[id]!==byId.get(id).answer){record(id).wrong=true;saveRecord(id);}
+function applySubmittedAnswers(paper,format){
+  const day=paper.pendingPractice.day;
+  for(const id of paper.ids){
+    if(!paper.picks[id])continue;
+    const r=record(id),correct=paper.picks[id]===byId.get(id).answer;
+    r.readiness=gradedEvidence(r.readiness,correct,day);
+    if(!correct)r.wrong=true;
+    saveRecord(id);
   }
-  saveExam();starsOnly=false;render();$('main').scrollTop=0;notify('已交卷，得分 '+testResult(exam,byId).score+' 分','award');
+  delete paper.pendingPractice;
+  saveCourse(examKey(format),paper);
+}
+function submitExam(){
+  if(!exam||exam.finished)return;
+  exam.finished=Math.max(Date.now(),exam.started);exam.view='summary';
+  // Persist the sealed paper first. A restart can replay the same dated verdicts safely.
+  exam.pendingPractice={epoch:prefs.practiceEpoch,day:practiceDay(new Date(exam.finished))};saveExam();
+  applySubmittedAnswers(exam,prefs.testFormat);
+  starsOnly=false;render();$('main').scrollTop=0;notify('已交卷，得分 '+testResult(exam,byId).score+' 分','award');
 }
 function shuffleOption(){
   const line=el('button','shuffle-option');line.type='button';line.dataset.action='set-shuffle';line.setAttribute('role','switch');line.setAttribute('aria-checked',String(prefs.shuffle));
@@ -200,7 +216,7 @@ function confirmPracticeReset(){
   const name=bankId==='mao'?'毛概':'习概';
   const dialog=el('dialog','reset-dialog'),heading=el('h2','','重置'+name+'的练习进度？');
   heading.id='reset-heading';dialog.setAttribute('aria-labelledby',heading.id);
-  const message=el('p','','本题库所有练习的作答、位置和用时会清零。错题本和测试记录会保留。');
+  const message=el('p','','本题库的练习作答、位置、用时和满分准备度会清零。错题本和测试记录会保留。');
   message.id='reset-detail';dialog.setAttribute('aria-describedby',message.id);
   const actions=el('div','action-group'),cancel=el('button','pill ghost','取消'),confirm=el('button','pill danger','确认重置');
   cancel.type=confirm.type='button';cancel.autofocus=true;
@@ -561,6 +577,8 @@ function render(){
   const bank=banks.get(bankId);
   $('course-name').textContent=bank.course;$('term').textContent=bank.term;
   $('course-context').hidden=prefs.mode==='credits';
+  readiness.panel.hidden=prefs.mode!=='practice';
+  if(!readiness.panel.hidden)readiness.update(measureReadiness(questions,records,prefs.practiceEpoch),bankId==='mao'?'毛概':'习概');
   for(const b of document.querySelectorAll('[data-bank]'))b.setAttribute('aria-pressed',String(b.dataset.bank===bankId));
   const counts=kindCounts();
   for(const b of $('filters').querySelectorAll('[data-kind]'))b.lastElementChild.textContent=String(counts[b.dataset.kind]);
@@ -599,6 +617,7 @@ async function windowAction(name){
   if(name==='maximize'){if(await Neutralino.window.isMaximized())await Neutralino.window.unmaximize();else await Neutralino.window.maximize();}
 }
 function setHandlers(){
+  document.querySelector('.course-header').append(readiness.panel);
   noteTools=annotationTools({active:()=>booted&&prefs.mode==='test'&&!settingUp()&&exam.view!=='summary',
     read:id=>notes[id]||[],write:saveNotes});
   let scrollTimer;
@@ -744,11 +763,17 @@ function openBank(id){
   for(const key of ['shuffle','practiceSetup','wrongSetup','testSetup','practiceStarted'])if(typeof p[key]==='boolean')prefs[key]=p[key];
   prefs.practiceSeed=p.practiceSeed>>>0;
   for(const q of questions){
-    const r=readCourse('q_'+q.id);if(r&&typeof r.picked==='string')records[q.id]=r;
+    const r=readCourse('q_'+q.id);
+    if(r&&typeof r.picked==='string')records[q.id]={...r,readiness:restoredEvidence(r,q.answer)};
     if(flags[q.id]===true)stars[q.id]=true;
     if(study.seen?.[q.id])reading.seen[q.id]=true;
     const items=readCourse('notes_'+q.id);
     if(Array.isArray(items))notes[q.id]=items.filter(i=>i&&(i.kind==='line'||i.kind==='note')&&Array.isArray(i.parts)&&i.parts.every(p=>p&&typeof p.quote==='string'&&Number.isInteger(p.start)&&p.end>p.start));
+  }
+  for(const format of ['random',...Object.keys(randomPapers),'full']){
+    if(readCourse(examKey(format))?.pendingPractice?.epoch!==prefs.practiceEpoch)continue;
+    const pending=storedExam(format);
+    if(pending?.finished)applySubmittedAnswers(pending,format);
   }
   exam=storedExam(prefs.testFormat);
   const last=readCourse(reviewKey());
