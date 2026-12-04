@@ -4,25 +4,25 @@ import {el} from './ui.mjs';
 const factors = [
   {key: 'attempted', label: '已练过', weight: 20},
   {key: 'correct', label: '最近答对', weight: 50},
-  {key: 'consolidated', label: '跨日巩固', weight: 30}
+  {key: 'consolidated', label: '答对巩固', weight: 30}
 ];
 
-export function practiceDay(date = new Date()) {
-  return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
-}
-
 export function restoredEvidence(record, answer) {
-  if (record.readiness) return record.readiness;
+  if (record.readiness) {
+    const prior = record.readiness;
+    return {...prior, correctStreak: prior.correct ? (prior.consolidated ? 2 : 1) : 0};
+  }
   if (!record.graded || !record.picked) return null;
-  // Older records kept the verdict but no date for the attempt.
-  return {correct: record.picked === answer && !record.wrong, firstCorrectDay: null, consolidated: false};
+  const correct = record.picked === answer && !record.wrong;
+  return {correct, correctStreak: correct ? 1 : 0, consolidated: false};
 }
 
-export function gradedEvidence(previous, correct, day) {
-  if (!correct) return {correct: false, firstCorrectDay: null, consolidated: false};
-  const firstCorrectDay = previous?.firstCorrectDay ?? day;
-  const consolidated = previous?.consolidated === true || day > firstCorrectDay;
-  return {correct: true, firstCorrectDay, consolidated};
+export function gradedEvidence(previous, correct, attemptId = '') {
+  // Replaying an interrupted submission must not count the same verdict twice.
+  if (attemptId && previous?.lastAttemptId === attemptId) return previous;
+  const priorStreak = previous?.correct ? (previous.consolidated ? 2 : 1) : 0;
+  const correctStreak = correct ? Math.min(2, priorStreak + 1) : 0;
+  return {correct, correctStreak, consolidated: correctStreak === 2, lastAttemptId: attemptId};
 }
 
 export function measureReadiness(questions, records, epoch) {
@@ -63,7 +63,7 @@ export function createReadinessPanel() {
     return count;
   });
   const rules = el('p', 'readiness-rules',
-    '按全册题目计算。练习、错题重练和测试交卷时的已答题都会计入。同一道题在两个不同日期连续答对就算巩固，答错后从头巩固这道题。');
+    '按全册题目计算。练习、错题重练和测试交卷时的已答题都会计入。同一道题连续两次答对就算巩固，当天重做也计入。答错后，这道题重新累计。');
   panel.append(summary, breakdown, rules);
 
   function update(stats, course) {

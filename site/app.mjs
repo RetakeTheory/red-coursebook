@@ -5,7 +5,7 @@ import {fitMacWindow} from './mac-window.mjs';
 import {button,el,notify,openDialog} from './ui.mjs';
 import {annotatedText,annotationTools} from './annotations.mjs';
 import {studyCard} from './study.mjs';
-import {practiceDay,restoredEvidence,gradedEvidence,measureReadiness,createReadinessPanel} from './readiness.mjs';
+import {restoredEvidence,gradedEvidence,measureReadiness,createReadinessPanel} from './readiness.mjs';
 
 const $=id=>document.getElementById(id);
 const modes={practice:'练习模式',test:'测试模式',study:'复习模式',wrong:'错题本',credits:'鸣谢'};
@@ -163,7 +163,7 @@ function grade(q){
   const e=entry(q.id),r=record(q.id);
   if(!e.picked||e.graded)return;
   e.graded=true;r.wrong=e.picked!==q.answer;
-  r.readiness=gradedEvidence(r.readiness,!r.wrong,practiceDay());
+  r.readiness=gradedEvidence(r.readiness,!r.wrong);
   if(prefs.mode==='wrong'){r.picked=e.picked;r.graded=true;saveReview();}
   saveRecord(q.id);render();
   announce((r.wrong?'回答错误，正确答案 ':'回答正确，答案 ')+shownLetters(orderedOptions(q,currentSeed()),q.answer));
@@ -188,11 +188,14 @@ function finish(){
   });
 }
 function applySubmittedAnswers(paper,format){
-  const day=paper.pendingPractice.day;
+  const attemptId='test:'+format+':'+paper.started+':'+paper.finished;
   for(const id of paper.ids){
     if(!paper.picks[id])continue;
     const r=record(id),correct=paper.picks[id]===byId.get(id).answer;
-    r.readiness=gradedEvidence(r.readiness,correct,day);
+    // A 1.6 submission may already have saved its dated verdict before closing.
+    if(correct&&paper.pendingPractice.day&&r.readiness?.firstCorrectDay===paper.pendingPractice.day){
+      r.readiness={...r.readiness,lastAttemptId:attemptId};
+    }else r.readiness=gradedEvidence(r.readiness,correct,attemptId);
     if(!correct)r.wrong=true;
     saveRecord(id);
   }
@@ -202,8 +205,8 @@ function applySubmittedAnswers(paper,format){
 function submitExam(){
   if(!exam||exam.finished)return;
   exam.finished=Math.max(Date.now(),exam.started);exam.view='summary';
-  // Persist the sealed paper first. A restart can replay the same dated verdicts safely.
-  exam.pendingPractice={epoch:prefs.practiceEpoch,day:practiceDay(new Date(exam.finished))};saveExam();
+  // Persist the sealed paper first so an interrupted submission can resume.
+  exam.pendingPractice={epoch:prefs.practiceEpoch};saveExam();
   applySubmittedAnswers(exam,prefs.testFormat);
   starsOnly=false;render();$('main').scrollTop=0;notify('已交卷，得分 '+testResult(exam,byId).score+' 分','award');
 }
