@@ -106,9 +106,9 @@ public final class CoursebookActivity extends Activity {
     }
 
     private void applyAppearance(boolean dark) {
-        int surface = dark ? Color.rgb(37, 44, 52) : Color.WHITE;
+        int surface = dark ? Color.rgb(34, 35, 43) : Color.WHITE;
         frame.setBackgroundColor(surface);
-        book.setBackgroundColor(dark ? Color.rgb(27, 32, 39) : Color.rgb(243, 246, 250));
+        book.setBackgroundColor(dark ? Color.rgb(25, 26, 32) : Color.rgb(246, 247, 250));
         Window window = getWindow();
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);

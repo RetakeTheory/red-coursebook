@@ -11,9 +11,8 @@ import zipfile
 ANDROID = Path(__file__).resolve().parent
 ROOT = ANDROID.parent
 SHARED_ASSETS = (
-    "style.css", "mark.svg", "bank.json", "mao.json", "reshi.jpg", "miraitowa.jpg", "ailing.jpg",
+    "style.css", "icon.png", "mascot.png", "bank.json", "mao.json", "reshi.jpg", "miraitowa.jpg", "ailing.jpg",
     "reshi-44.png", "reshi-88.png", "reshi-132.png", "reshi-176.png", "LICENSE.txt",
-    "course-hand.woff2", "Font-OFL.txt",
 )
 
 
@@ -77,7 +76,12 @@ def main():
 
         compiled = stage / "resources.zip"
         package = stage / "app.apk"
-        run(aapt, "compile", "--dir", ANDROID / "res", "-o", compiled)
+        resources = stage / "res"
+        shutil.copytree(ANDROID / "res", resources)
+        icons = resources / "drawable-nodpi"
+        icons.mkdir(exist_ok=True)
+        shutil.copyfile(assets / "icon.png", icons / "mascot_head.png")
+        run(aapt, "compile", "--dir", resources, "-o", compiled)
         run(aapt, "link", "-o", package, "-I", platform, "--manifest", ANDROID / "AndroidManifest.xml",
             "--version-code", version_code, "--version-name", version, "-A", assets, compiled)
         classes = stage / "classes"

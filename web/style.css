@@ -1,4 +1,4 @@
-.titlebar{padding-top:env(safe-area-inset-top);height:calc(62px + env(safe-area-inset-top))}
+.titlebar{padding-top:env(safe-area-inset-top);height:calc(clamp(62px,8.4vh,84px) + env(safe-area-inset-top))}
 #open-sheet,.sheet-close{display:none}
 .web-answer-sheet{padding:0;width:min(540px,100%);max-width:100%;max-height:82dvh;position:fixed;inset:auto 0 0;margin:0 auto;border:1px solid var(--line);border-radius:16px 16px 0 0;background:var(--surface);color:var(--ink);overflow:hidden}
 .web-answer-sheet::backdrop{background:rgb(12 25 40 / .45)}
@@ -9,9 +9,10 @@
   .titlebar .window-title{flex:1;border:0;padding:0}
   .shell{display:flex;flex-direction:column}
   .shell>.mode-nav{display:grid;order:2;flex:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:5px 8px calc(5px + env(safe-area-inset-bottom));border:0;border-top:1px solid var(--line);background:var(--surface)}
-  .mode-nav button{position:relative;justify-content:center;flex-direction:column;gap:3px;padding:6px 1px;min-height:51px;font-size:12px}
+  .mode-nav button{position:relative;justify-content:center;flex-direction:column;gap:3px;padding:6px 1px;min-height:51px;font-size:12px;border-radius:9px}
   .mode-nav .ic{width:19px;height:19px}
   .nav-count{position:absolute;left:calc(50% + 8px);top:0;font-size:10px;min-width:16px;padding:0 3px}
+  .mode-nav button[aria-current=page]{color:var(--accent)}
   main{padding:14px 12px 20px;scrollbar-gutter:auto}
   .course-header,.workspace{max-width:650px}.workspace{display:block}
   .course-header{margin-bottom:12px}.page-heading h1{font-size:26px}

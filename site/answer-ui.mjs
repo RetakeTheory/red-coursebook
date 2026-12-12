@@ -23,6 +23,58 @@ export function progressCounts(statuses) {
   return counts;
 }
 
+// Keep the two circles mounted while the learner switches question types.
+export function practiceProgress() {
+  const panel = el('aside', 'card menu-progress');
+  panel.hidden = true;
+  const title = el('h2', '', '练习进度');
+  title.id = 'practice-progress-title';
+  panel.setAttribute('aria-labelledby', title.id);
+  const art = el('img', 'menu-art');
+  art.src = 'mascot.png';
+  art.alt = '';
+  art.draggable = false;
+  const ring = el('div', 'progress-ring');
+  const svg = name => document.createElementNS('http://www.w3.org/2000/svg', name);
+  const dial = svg('svg');
+  dial.setAttribute('viewBox', '0 0 120 120');
+  dial.setAttribute('aria-hidden', 'true');
+  const track = svg('circle');
+  for (const [key, value] of Object.entries({cx:60, cy:60, r:55, pathLength:100})) {
+    track.setAttribute(key, value);
+  }
+  const fill = track.cloneNode();
+  dial.append(track, fill);
+  const percent = el('strong');
+  ring.append(dial, percent, el('span', '', '%'));
+  const stats = el('dl', 'menu-stats');
+  const values = {};
+  for (const [key, glyph, label] of [
+    ['right', 'right', '答对'], ['wrong', 'wrong', '答错'], ['draft', 'clock', '待确认'],
+    ['empty', 'min', '未答'], ['time', 'clock', '答题用时']
+  ]) {
+    const row = el('div', 'stat-' + key);
+    const term = el('dt');
+    term.append(icon(glyph), label);
+    values[key] = el('dd');
+    row.append(term, values[key]);
+    stats.append(row);
+  }
+  panel.append(art, title, ring, stats);
+  function update(counts, time) {
+    const {done, total} = counts;
+    const rate = total ? done / total * 100 : 0;
+    const label = done < total ? Math.min(99, Math.round(rate)) : Math.round(rate);
+    percent.textContent = label;
+    fill.style.strokeDashoffset = 100 - rate;
+    fill.style.opacity = done ? '1' : '0';
+    for (const key of ['right', 'wrong', 'draft', 'empty']) values[key].textContent = counts[key] || 0;
+    values.draft.parentElement.hidden = !counts.draft;
+    values.time.textContent = time;
+  }
+  return {panel, update};
+}
+
 // A partial match and a wrong choice need different marks, even in a mixed answer.
 export function optionMark({picked, graded}, answer, key) {
   const selected = picked.includes(key);

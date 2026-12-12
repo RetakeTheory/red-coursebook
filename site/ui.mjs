@@ -72,7 +72,7 @@ export function openPanel(title, build) {
 
 export function setupTools(settings, credits) {
   const tools = document.getElementById('tools');
-  const toggle = button('', 'menu', null, 'quiet');
+  const toggle = button('', 'dots', null, 'quiet');
   toggle.id = 'open-tools';
   toggle.append(el('span', '', '更多'));
   toggle.setAttribute('aria-label', '更多');

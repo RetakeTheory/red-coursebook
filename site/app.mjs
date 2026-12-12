@@ -4,7 +4,7 @@ import {native,restore,save,flush} from './store.mjs';
 import {fitMacWindow} from './mac-window.mjs';
 import {button,el,notify,openDialog,openPanel,setupTools,progressBar,setProgress} from './ui.mjs';
 import {openExport} from './export.mjs';
-import {answerStatus,states,progressCounts,paintOptions,verdict} from './answer-ui.mjs';
+import {answerStatus,states,progressCounts,practiceProgress,paintOptions,verdict} from './answer-ui.mjs';
 import {annotatedText,annotationTools} from './annotations.mjs';
 import {studyCard} from './study.mjs';
 import {restoredEvidence,gradedEvidence,measureReadiness,createReadinessPanel} from './readiness.mjs';
@@ -22,6 +22,7 @@ let bankId='xi',saved={},questions=[],byId=new Map(),chapters=new Map(),records=
 let review={ids:[],at:0,attempts:{},elapsed:0},practiceMs=0,tickStart=null,booted=false,busy=false;
 let reading={id:'',seen:{}},stars={},notes={},noteTools,starsOnly=false,reduceMotion=false;
 const readiness=createReadinessPanel();
+const menu=practiceProgress();
 const page=()=>$('desk');
 const announce=msg=>{$('announce').textContent=msg;};
 // The original bank keeps its 1.0.x storage keys so an upgrade resumes existing work.
@@ -275,9 +276,9 @@ function confirmPracticeReset(){
   actions.append(cancel,confirm);dialog.append(heading,message,actions);document.body.append(dialog);dialog.showModal();
 }
 function practiceForm(wrong){
-  const box=el('article','card welcome'),sym=el('div','mode-symbol');sym.append(icon(wrong?'bookmark':'book'));
+  const box=el('article',wrong?'card welcome':'card welcome practice-form');
   const flagged=wrong&&prefs.wrongSource==='stars';
-  box.append(sym,el('h2','',wrong?(flagged?'星标题重练':'错题重练'):'开始练习'));
+  box.append(el('h2','',wrong?(flagged?'星标题重练':'错题重练'):'选择题型'));
   if(!wrong){
     if(chapters.size){
       const label=el('label','chapter-field'),control=el('span','chapter-control'),select=el('select');
@@ -296,15 +297,19 @@ function practiceForm(wrong){
       const done=pool.filter(q=>(key==='all'||q.kind===key)&&entry(q.id).graded).length;
       const b=el('button','type-choice');b.type='button';b.dataset.kind=key;
       b.setAttribute('aria-pressed',String(prefs.kind===key));
-      b.append(el('strong','',name),el('span','',done?'已答 '+done+' / '+n:n+' 题'),icon('right'));
+      b.append(el('span','choice-dot'),el('strong','',name),el('span','type-stats',done+' / '+n));
+      b.setAttribute('aria-label',name+'，已答 '+done+' 题，共 '+n+' 题');
+      b.disabled=!n;
       group.append(b);
     }
     box.append(group);
   }
   const actions=el('div','action-group');
-  actions.append(button(wrong?'开始重练':prefs.practiceStarted?'接着练':'开始答题','next',wrong?'start-wrong':'start-practice','primary'));
-  if(!wrong){
-    const reset=button('重置练习进度','replay','reset-practice');
+  if(wrong)actions.append(button('开始重练','next','start-wrong','primary'));
+  else{
+    const start=button(prefs.practiceStarted?'继续练习':'开始练习',null,'start-practice','primary');
+    start.append(icon('forward'));actions.append(start);
+    const reset=button('重置进度',null,'reset-practice','quiet');
     reset.setAttribute('aria-haspopup','dialog');actions.append(reset);
   }
   box.append(shuffleOption(),actions);
@@ -641,6 +646,10 @@ function updateProgress(ids){
   }
 }
 function renderRight(ids,at){
+  if(!menu.panel.hidden){
+    menu.update(progressCounts(ids.map(status)),clockText(elapsed()));
+    return;
+  }
   const isTest=prefs.mode==='test',testDone=isTest&&!!exam?.finished;
   const study=prefs.mode==='study';
   const setup=settingUp(),ongoing=isTest&&exam&&!exam.finished;
@@ -704,12 +713,15 @@ function render(){
   noteTools?.clear();
   const bank=banks.get(bankId);
   $('course-name').textContent=bank.course;$('term').textContent=bank.term;
-  readiness.panel.hidden=prefs.mode!=='practice';
+  const home=prefs.mode==='practice'&&settingUp();
+  document.body.classList.toggle('practice-home',home);
+  menu.panel.hidden=!home;$('side').hidden=home;$('term').hidden=!home;
+  readiness.panel.hidden=prefs.mode!=='practice'||home;
   if(!readiness.panel.hidden)updateReadiness();
   for(const b of document.querySelectorAll('[data-bank]'))b.setAttribute('aria-pressed',String(b.dataset.bank===bankId));
   const counts=kindCounts();
   for(const b of $('filters').querySelectorAll('[data-kind]'))b.lastElementChild.textContent=String(counts[b.dataset.kind]);
-  $('mode-title').textContent=modes[prefs.mode];updateBookCount();
+  $('mode-title').textContent=home?'练习菜单':modes[prefs.mode];updateBookCount();
   for(const b of document.querySelectorAll('[data-mode]')){if(prefs.mode===b.dataset.mode)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
   $('export-book').hidden=prefs.mode!=='wrong';
   $('filters').hidden=prefs.mode!=='practice'||settingUp();for(const b of document.querySelectorAll('[data-kind]'))b.setAttribute('aria-pressed',String(b.dataset.kind===prefs.kind));
@@ -738,6 +750,7 @@ async function windowAction(name){
   if(name==='maximize'){if(await Neutralino.window.isMaximized())await Neutralino.window.unmaximize();else await Neutralino.window.maximize();}
 }
 function setHandlers(){
+  page().after(menu.panel);
   document.querySelector('.course-header').append(readiness.panel);
   const exportBook=button('导出','download','export','quiet');
   exportBook.id='export-book';exportBook.hidden=true;exportBook.setAttribute('aria-haspopup','dialog');
@@ -808,7 +821,7 @@ function setHandlers(){
       case 'filter-stars':starsOnly=!starsOnly;renderRight(ids,at);$('map').querySelector('[data-action=filter-stars]')?.focus({preventScroll:true});break;
       case 'setup':
         if(prefs.mode==='test'){showTestSetup();break;}
-        stopClock();if(prefs.mode==='practice')prefs.practiceSetup=true;else prefs.wrongSetup=true;setPrefs();render();break;
+        stopClock();if(prefs.mode==='practice')prefs.practiceSetup=true;else prefs.wrongSetup=true;setPrefs();$('main').scrollTop=0;render();break;
       case 'reset-practice':confirmPracticeReset();break;
       case 'set-shuffle':prefs.shuffle=!prefs.shuffle;setPrefs();b.setAttribute('aria-checked',String(prefs.shuffle));break;
       case 'start-practice':

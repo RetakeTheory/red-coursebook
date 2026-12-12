@@ -12,7 +12,7 @@
 </head>
 <body>
   <header class="titlebar">
-    <div class="window-title"><img src="mark.svg" alt=""><strong>红课题本</strong></div>
+    <div class="window-title"><img src="icon.png" alt=""><strong>红课题本</strong></div>
     <div class="title-actions">
       <button id="open-sheet" class="quiet" aria-haspopup="dialog" aria-controls="answer-sheet"><span data-i="grid"></span>答题卡</button>
       <div id="tools"></div>
@@ -25,11 +25,10 @@
           <div class="course-switch" role="group" aria-label="选择题库">
             <button type="button" data-bank="xi">习概</button><button type="button" data-bank="mao">毛概</button>
           </div>
-          <span class="mobile-term"><span data-i="calendar"></span><span id="term"></span></span>
         </div>
         <p id="course-name" class="course-name"></p>
       </div>
-      <div class="page-heading"><h1 id="mode-title">练习模式</h1><button id="setup-button" class="quiet" data-action="setup" hidden><span data-i="swap"></span><span id="setup-label">练习设置</span></button></div>
+      <div class="page-heading"><h1 id="mode-title">练习模式</h1><span id="term" class="term"></span><button id="setup-button" class="quiet" data-action="setup" hidden><span data-i="swap"></span><span id="setup-label">练习设置</span></button></div>
       <div id="filters" class="mobile-filters" role="group" aria-label="练习题型" hidden>
         <button data-kind="all"><span>全部</span><span></span></button>
         <button data-kind="single"><span>单选</span><span></span></button>
@@ -40,10 +39,10 @@
     <div class="mobile-storage"><span id="storage-status" role="status"></span></div>
   </main>
   <nav class="mobile-nav" aria-label="刷题导航">
-    <button data-mode="practice"><span data-i="book"></span><span>练习</span></button>
+    <button data-mode="practice"><span data-i="pencil"></span><span>练习</span></button>
     <button data-mode="test"><span data-i="paper"></span><span>测试</span></button>
-    <button data-mode="study"><span data-i="study"></span><span>复习</span></button>
-    <button data-mode="wrong"><span data-i="bookmark"></span><span>错题本</span><b id="wrong-count" aria-hidden="true">0</b></button>
+    <button data-mode="study"><span data-i="layers"></span><span>复习</span></button>
+    <button data-mode="wrong"><span data-i="errors"></span><span>错题本</span><b id="wrong-count" aria-hidden="true">0</b></button>
   </nav>
   <dialog id="answer-sheet" aria-labelledby="sheet-title">
     <section id="side">

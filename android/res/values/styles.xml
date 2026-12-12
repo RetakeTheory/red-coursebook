@@ -1,7 +1,7 @@
 <resources>
-    <color name="book_blue">#284B70</color>
+    <color name="book_background">#FFF1EE</color>
     <style name="CoursebookTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F3F6FA</item>
-        <item name="android:colorAccent">@color/book_blue</item>
+        <item name="android:windowBackground">#F6F7FA</item>
+        <item name="android:colorAccent">#CF403B</item>
     </style>
 </resources>
