@@ -3,10 +3,61 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {newTest,paperPlan,questionPoints,orderSeed,orderedOptions,shownLetters,selectOption,testResult,bookGroups} from '../site/model.mjs';
 import {filledAnswers} from '../site/study.mjs';
+import {answerStatus,optionMark,progressCounts} from '../site/answer-ui.mjs';
+import {bookBytes,bookSections} from '../site/export.mjs';
 import {gradedEvidence,measureReadiness,restoredEvidence} from '../site/readiness.mjs';
 const bank=JSON.parse(await readFile(new URL('../site/bank.json',import.meta.url),'utf8')).questions;
 const byId=new Map(bank.map(q=>[q.id,q]));
 const mao=JSON.parse(await readFile(new URL('../site/mao.json',import.meta.url),'utf8'));
+
+test('Unsubmitted tests and pending multiple answers never reveal the key',()=>{
+  const entry={picked:'AC',graded:false};
+  for(const answer of ['A','AC','BD']){
+    assert.equal(answerStatus(entry,answer,true),'answered');
+    assert.equal(answerStatus(entry,answer,false),'draft');
+    assert.deepEqual([...'ABCD'].map(key=>optionMark(entry,answer,key)),['selected','','selected','']);
+  }
+  entry.graded=true;
+  assert.equal(answerStatus(entry,'AC',false),'right');
+  assert.equal(answerStatus(entry,'AB',false),'wrong');
+  assert.deepEqual([...'ABCD'].map(key=>optionMark(entry,'AB',key)),['correct','missed','incorrect','']);
+  assert.equal(answerStatus({picked:'',graded:true},'AB',true),'empty');
+});
+
+test('Answer sheet totals exclude drafts and unseen questions',()=>{
+  assert.deepEqual(progressCounts(['right','wrong','draft','empty','right']),
+    {done:3,total:5,right:2,wrong:1,draft:1,empty:1});
+  assert.deepEqual(progressCounts(['unseen','seen']),{done:1,total:2,seen:1,unseen:1});
+  assert.deepEqual(progressCounts(['answered','empty']),{done:1,total:2,answered:1,empty:1});
+});
+
+test('Review exports keep the source letters and deduplicate starred errors in both formats',()=>{
+  const groups={stars:['C01S17'],mistakes:['C01S17','C00S01']};
+  const book=bookSections(mao,groups,'all');
+  assert.deepEqual(book.sections.map(section=>section.items.length),[1,1]);
+  assert.equal(bookSections(mao,groups,'stars').sections.length,1);
+  assert.equal(bookSections(mao,groups,'mistakes').sections[0].items.length,2);
+  const decode=bytes=>new TextDecoder().decode(bytes);
+  const md=decode(bookBytes(book,'md')),word=bookBytes(book,'docx');
+  assert.deepEqual([...word.slice(0,4)],[80,75,3,4]);
+  assert.deepEqual([...word.slice(-22,-18)],[80,75,5,6]);
+  assert.ok(decode(word).includes('word/document.xml'));
+  for(const file of [md,decode(word)]){
+    assert.equal(file.split('正确答案').length,3);
+    assert.ok(file.includes('第一章 多选题 第 17 题'));
+    assert.ok(file.includes('A、C、E'));
+    assert.ok(file.includes('D．马克思主义中国化时代化'));
+  }
+});
+
+test('Special characters and new lines are escaped in Word text and Markdown',()=>{
+  const book={title:'题本',course:'习概',sections:[{heading:'星标题',items:[
+    {stem:'A < B & C > D\n[*]',options:['A．答案'],answer:'A'}]}]};
+  const xml=new TextDecoder().decode(bookBytes(book,'docx'));
+  assert.match(xml,/A &lt; B &amp; C &gt; D/);
+  assert.ok(xml.includes('<w:br/>'));
+  assert.ok(new TextDecoder().decode(bookBytes(book,'md')).includes('\\[\\*\\]'));
+});
 
 test('Consecutive correct attempts consolidate immediately and a later error restarts the streak',()=>{
   const it=bank[0],records={[it.id]:{practiceEpoch:0}},row=records[it.id];

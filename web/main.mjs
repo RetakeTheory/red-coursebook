@@ -5,10 +5,8 @@ import {icon} from './icons.mjs';
 const smallScreen = matchMedia('(max-width: 700px)');
 const side = document.getElementById('side');
 const workspace = document.querySelector('.workspace');
-const filters = document.getElementById('filters');
-const sidebar = document.querySelector('.left');
-const credits = sidebar.querySelector('.credits-link');
-const header = document.querySelector('.course-header');
+const course = document.getElementById('course-context');
+const actions = document.querySelector('.title-actions');
 const heading = side.querySelector('h2');
 heading.id = 'sheet-title';
 
@@ -42,10 +40,10 @@ function fitLayout() {
   if (sheet.open) sheet.close();
   if (smallScreen.matches) {
     sheet.append(side);
-    header.querySelector('.page-heading').after(filters);
+    document.querySelector('.course-header').prepend(course);
   } else {
     workspace.append(side);
-    sidebar.insertBefore(filters, credits);
+    actions.before(course);
   }
   updateOpener();
 }

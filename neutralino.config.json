@@ -13,7 +13,7 @@
   "dataLocation": "system",
   "storageLocation": "system",
   "logging": {"enabled": false, "writeToLogFile": false},
-  "nativeAllowList": ["app.exit", "storage.getKeys", "storage.getData", "storage.setData", "window.beginDrag", "window.isMaximized", "window.maximize", "window.unmaximize", "window.minimize"],
+  "nativeAllowList": ["app.exit", "storage.getKeys", "storage.getData", "storage.setData", "window.beginDrag", "window.isMaximized", "window.maximize", "window.unmaximize", "window.minimize", "os.showSaveDialog", "filesystem.writeBinaryFile"],
   "modes": {
     "window": {
       "title": "红课题本",

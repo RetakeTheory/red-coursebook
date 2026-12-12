@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
@@ -19,16 +20,20 @@ import android.widget.FrameLayout;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.Collections;
 import java.util.List;
 
 public final class CoursebookActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
+    private static final int CREATE_BOOK = 701;
     private FrameLayout frame;
     private WebView book;
+    private String pendingExport;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -66,6 +71,7 @@ public final class CoursebookActivity extends Activity {
         }
         book.setWebViewClient(new BookClient());
         book.addJavascriptInterface(new Appearance(), "CoursebookAppearance");
+        book.addJavascriptInterface(new Export(), "CoursebookExport");
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
@@ -119,6 +125,54 @@ public final class CoursebookActivity extends Activity {
         }
     }
 
+    private void exportError() {
+        Toast.makeText(this, "没能保存，再试一次吧。", Toast.LENGTH_SHORT).show();
+    }
+
+    // Use the system picker. The WebView never receives a storage path or URI.
+    private final class Export {
+        @JavascriptInterface public void save(String name, String format, String base64) {
+            if (name == null || base64 == null || base64.length() > 8 * 1024 * 1024
+                    || !("docx".equals(format) || "md".equals(format))) return;
+            runOnUiThread(() -> {
+                if (isDestroyed() || pendingExport != null) return;
+                pendingExport = base64;
+                Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("md".equals(format) ? "text/markdown" :
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                    .putExtra(Intent.EXTRA_TITLE, name);
+                try {
+                    startActivityForResult(create, CREATE_BOOK);
+                } catch (RuntimeException unavailable) {
+                    pendingExport = null;
+                    exportError();
+                }
+            });
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != CREATE_BOOK) return;
+        String payload = pendingExport;
+        pendingExport = null;
+        if (resultCode != RESULT_OK) return;
+        Uri target = data == null ? null : data.getData();
+        if (payload == null || target == null || !"content".equals(target.getScheme())) {
+            exportError();
+            return;
+        }
+        new Thread(() -> {
+            try (OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
+                if (out == null) throw new IOException();
+                out.write(Base64.decode(payload, Base64.NO_WRAP));
+            } catch (IOException | RuntimeException failure) {
+                runOnUiThread(this::exportError);
+            }
+        }).start();
+    }
+
     private class BookClient extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             return true;
@@ -166,6 +220,7 @@ public final class CoursebookActivity extends Activity {
     @Override protected void onDestroy() {
         if (book != null) {
             book.removeJavascriptInterface("CoursebookAppearance");
+            book.removeJavascriptInterface("CoursebookExport");
             frame.removeView(book);
             book.destroy();
         }

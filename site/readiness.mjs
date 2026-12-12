@@ -1,5 +1,5 @@
 import {icon} from './icons.mjs';
-import {el} from './ui.mjs';
+import {el, progressBar, setProgress} from './ui.mjs';
 
 const factors = [
   {key: 'attempted', label: '已练过', weight: 20},
@@ -49,9 +49,7 @@ export function createReadinessPanel() {
   panel.hidden = true;
   const summary = el('summary'), label = el('span', 'readiness-label', '满分准备度');
   label.prepend(icon('award'));
-  const meter = el('progress', 'readiness-meter'), value = el('span', 'readiness-value');
-  meter.max = 100;
-  meter.setAttribute('aria-label', '满分准备度');
+  const meter = progressBar('满分准备度', 'readiness-meter'), value = el('span', 'readiness-value');
   summary.append(label, meter, value, icon('down', 'readiness-chevron'));
 
   const breakdown = el('dl', 'readiness-counts');
@@ -67,7 +65,7 @@ export function createReadinessPanel() {
   panel.append(summary, breakdown, rules);
 
   function update(stats, course) {
-    meter.value = stats.percent;
+    setProgress(meter, stats.percent, 100);
     const display = stats.percent + '%';
     value.textContent = display;
     summary.setAttribute('aria-label', course + '满分准备度 ' + display + '，查看计算明细');

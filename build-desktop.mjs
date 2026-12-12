@@ -33,7 +33,8 @@ try {
       // AppKit already expresses NSWindow frames in points on every display.
       Object.assign(settings.modes.window, {borderless: false, useLogicalPixels: false});
       settings.nativeAllowList = ['app.exit', 'storage.getKeys', 'storage.getData', 'storage.setData',
-        'window.getPosition', 'window.getSize', 'window.move', 'window.setSize'];
+        'window.getPosition', 'window.getSize', 'window.move', 'window.setSize',
+        'os.showSaveDialog', 'filesystem.writeBinaryFile'];
     }
     await mkdir(path.join(dir, 'bin'), {recursive: true});
     await cp(path.join(root, 'site'), path.join(dir, 'site'), {recursive: true});

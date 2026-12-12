@@ -27,11 +27,9 @@ new MutationObserver(updateBars).observe(document.documentElement,{attributes:tr
 updateBars();
 
 window.redbookBack=()=>{
-  const dialog=document.querySelector('dialog[open]');
+  const dialogs=document.querySelectorAll('dialog[open]'),dialog=dialogs[dialogs.length-1];
   if(dialog){dialog.close();return true;}
-  if(!document.getElementById('theme-menu').hidden){document.getElementById('theme').click();return true;}
-  const returning=document.querySelector('[data-action="return-reading"]');
-  if(returning){returning.click();return true;}
+  if(!document.getElementById('tools-menu').hidden){document.getElementById('open-tools').click();return true;}
   const setup=document.getElementById('setup-button');
   if(!setup.hidden){setup.click();return true;}
   if(document.querySelector('[data-mode="practice"]').getAttribute('aria-current')!=='page'){

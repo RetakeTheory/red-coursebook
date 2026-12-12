@@ -6,7 +6,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const target = path.join(root, 'build', 'web');
 const shared = [
   'app.mjs', 'icons.mjs', 'model.mjs', 'readiness.mjs', 'store.mjs',
-  'mac-window.mjs', 'ui.mjs', 'annotations.mjs', 'study.mjs',
+  'mac-window.mjs', 'ui.mjs', 'answer-ui.mjs', 'export.mjs', 'annotations.mjs', 'study.mjs',
   'bank.json', 'mao.json', 'style.css', 'mark.svg', 'icon.png',
   'course-hand.woff2', 'Font-OFL.txt', 'LICENSE.txt',
   'reshi.jpg', 'reshi-44.png', 'reshi-88.png', 'reshi-132.png', 'reshi-176.png',
