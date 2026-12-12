@@ -16,7 +16,7 @@ web
 
 ## Operating Context
 
-原生 JavaScript 模块共用一套题库与判分逻辑。浏览器、Windows 和 macOS 桌面应用、Android WebView 各自保存本机进度。打包应用离线可用。
+原生 JavaScript 模块共用一套题库与判分逻辑。网页版默认使用游客模式，登录题本独立账号后跨设备同步学习记录。浏览器游客记录、Windows 和 macOS 桌面应用、Android WebView 各自保存本机进度。打包应用离线可用。
 
 ## Capabilities and Constraints
 

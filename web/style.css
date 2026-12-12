@@ -24,3 +24,47 @@
   .legend{grid-template-columns:repeat(auto-fit,minmax(80px,1fr))}
 }
 @media(max-width:360px){.card{padding:13px}.window-title{gap:5px}.window-title img{width:25px;height:25px}.title-actions{gap:2px}#open-sheet{padding:0 7px}}
+
+/* Accounts use a separate panel so the short form never covers the controls in a question. */
+#open-account{position:relative;min-height:38px;font-size:14px;color:var(--accent);background:var(--accent-soft)}
+#open-account:hover{background:var(--active)}
+#open-account .ic{width:18px;height:18px}
+#open-account:not([data-status=guest],[data-status=loading])::after{content:"";position:absolute;right:1px;top:1px;width:7px;height:7px;border-radius:50%;background:var(--coral);border:1px solid var(--surface)}
+#open-account[data-status=synced]::after{background:var(--green-fill)}
+#open-account[data-status=pending]::after{background:var(--sub)}
+.auth-dialog{width:min(408px,calc(100vw - 28px));padding:26px 28px 22px;max-height:90dvh}
+.auth-dialog h2{margin:0 0 23px;font-size:25px;line-height:1.3}
+.auth-dialog form{display:grid;gap:16px;min-width:0}
+.auth-field{display:grid;gap:6px;font-size:14px;font-weight:600;min-width:0}
+.auth-input{display:flex;align-items:center;border:1px solid var(--strong-line);border-radius:8px;background:var(--surface);padding:0 4px}
+.auth-input:focus-within{border-color:var(--ring);box-shadow:0 0 0 2px var(--track)}
+.auth-input input{flex:1;width:0;min-width:0;min-height:45px;border:0;color:var(--ink);background:transparent;outline:none;line-height:1.4;font-family:inherit;font-size:16px;font-weight:400;padding:8px}
+.auth-input input::placeholder{color:var(--sub);font-size:14px}
+.auth-input .quiet{padding-inline:9px;color:var(--accent)}
+.reveal-password .ic{width:19px;height:19px}
+.auth-input .reveal-password:not([aria-pressed=true]){color:var(--muted)}
+.auth-carry{display:flex;gap:8px;align-items:center;cursor:pointer;font-size:14px}
+.auth-carry input{margin:0;accent-color:var(--primary);width:17px;height:17px}
+.auth-result{font-size:14px;margin:0;color:var(--red)}
+.auth-result.success{color:var(--green)}
+.auth-dialog .primary{font-size:16px;min-height:46px;margin-top:4px}
+.auth-links{display:flex;align-items:center;justify-content:space-between;margin:-6px -8px -7px}
+.auth-links .quiet{font-weight:500;font-size:14px;padding:0 8px}
+.auth-links .quiet:first-child{color:var(--accent)}
+.profile-email{display:block;overflow-wrap:anywhere;font-size:18px}
+.profile-state{display:flex;align-items:center;gap:6px;margin:7px 0 20px;font-size:14px;color:var(--muted)}
+.profile-state[data-status=synced]{color:var(--green)}
+.profile-state[data-status=retry],.profile-state[data-status=expired]{color:var(--red)}
+.profile-actions{display:grid;gap:10px;margin-top:16px}
+.profile-actions button{min-height:44px}
+@media(max-width:940px){
+  #open-account{width:39px;min-height:39px;padding:0}
+  .account-label{display:none}
+}
+@media(max-width:370px){
+  .auth-dialog{padding:21px 18px 18px}
+  .auth-dialog h2{font-size:22px;margin-bottom:18px}
+  #open-sheet .sheet-count{display:none}
+  #open-account{width:35px}
+  .titlebar .window-title img{width:27px;height:27px}
+}

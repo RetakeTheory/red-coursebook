@@ -4,6 +4,6 @@
   "private": true,
   "description": "红课题本桌面应用",
   "license": "MIT",
-  "scripts": {"test":"node --test tests/model.test.mjs tests/mac-window.test.mjs","build":"node build-desktop.mjs"},
+  "scripts": {"test":"node --test tests/model.test.mjs tests/mac-window.test.mjs tests/account.test.mjs","build":"node build-desktop.mjs"},
   "devDependencies": {"@neutralinojs/neu":"11.8.0","@neutralinojs/lib":"6.10.0"}
 }

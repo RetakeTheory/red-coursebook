@@ -1,6 +1,7 @@
 import './app.mjs';
 import {button, el} from './ui.mjs';
 import {icon} from './icons.mjs';
+import {setupAccount} from './account-ui.mjs';
 
 const smallScreen = matchMedia('(max-width: 700px)');
 const side = document.getElementById('side');
@@ -49,3 +50,4 @@ function fitLayout() {
 }
 smallScreen.addEventListener('change', fitLayout);
 fitLayout();
+setupAccount();

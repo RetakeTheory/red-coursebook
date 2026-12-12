@@ -853,6 +853,7 @@ function setHandlers(){
   const syncTheme=()=>theme(prefs.theme);
   if(scheme.addEventListener)scheme.addEventListener('change',syncTheme);else scheme.addListener(syncTheme);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopClock();else startClock();});
+  window.addEventListener('coursebook:checkpoint',()=>{stopClock();startClock();});
   window.addEventListener('pagehide',stopClock);
   if(native){
     if(window.NL_OS==='Darwin'){
