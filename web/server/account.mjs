@@ -1,5 +1,6 @@
 import {createHash, createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual} from 'node:crypto';
 import {isStudyKey} from '../sync.mjs';
+import {manageLink, publishSummary, getLink} from './main-link.mjs';
 
 const minute = 60000;
 const lifetime = 30 * 24 * 60 * minute;
@@ -42,20 +43,33 @@ function validRecords(changes) {
   return changes && typeof changes === 'object' && !Array.isArray(changes)
     && Object.entries(changes).every(([key, value]) => isStudyKey(key) && value !== null
       && (typeof value === 'object' || (key.endsWith('practice_time') && Number.isFinite(value)))
-      && (/^(mao_)?notes_/.test(key) === Array.isArray(value)) && safeValue(value));
+      && (/^(?:(?:mao|history)_)?notes_/.test(key) === Array.isArray(value)) && safeValue(value));
 }
 
 export class CoursebookAccount {
   constructor(ctx, env) {
+    this.ctx = ctx;
     this.storage = ctx.storage;
     this.kv = ctx.storage.kv;
     this.env = env;
   }
 
   async fetch(request) {
-    const {data, address, session} = await request.json();
+    const {data, address, session, proof, origin} = await request.json();
     const action = new URL(request.url).pathname.slice(1);
     const now = Date.now();
+    // These two index operations are internal DO calls, never public routes.
+    if (action === 'lookup') return reply({address:this.kv.get('address')});
+    if (action === 'index') {
+      const current = this.kv.get('address');
+      if (current && current !== address) return failure(409, 'conflict');
+      this.kv.put('address', address);
+      return reply({ok:true});
+    }
+    if (action === 'passkey-login') {
+      const {loginWithKey} = await import('./passkeys.mjs');
+      return loginWithKey(this, data.response, proof, origin);
+    }
     if (action === 'code') return this.issueCode(data, now);
     if (action === 'register' || action === 'reset') return this.verify(action, data, address, now);
     if (action === 'login') return this.login(data, address, now);
@@ -65,13 +79,22 @@ export class CoursebookAccount {
     const found = sessions.some(item => same(item.digest, digest));
     const user = this.kv.get('user');
     if (!found || !user) {
-      if (action !== 'sync') return reply({user: null}, 200, clearCookie);
+      if (['session','status','logout'].includes(action)) return reply({user: null}, 200, clearCookie);
       return failure(401, 'signed_out');
     }
     if (action === 'session') return this.snapshot(user);
     if (action === 'status') return reply({user: {id: user.id}, revision: this.kv.get('study')?.revision || 0});
     // A different tab may have replaced the browser's cookie mid-session.
     if (user.id !== data.userId) return failure(409, 'account_changed');
+    if (action === 'manage') {
+      const {keyList} = await import('./passkeys.mjs');
+      return reply({keys:keyList(this.kv), link:await getLink(this, user)});
+    }
+    if (action.startsWith('passkey-')) {
+      const {manageKeys} = await import('./passkeys.mjs');
+      return manageKeys(this, action, {data, address, origin, digest, user});
+    }
+    if (['link-start','link-finish','unlink'].includes(action)) return manageLink(this, action, user, digest, data);
     if (action === 'logout') {
       this.kv.put('sessions', sessions.filter(item => item.digest !== digest));
       return reply({user: null}, 200, clearCookie);
@@ -122,6 +145,9 @@ export class CoursebookAccount {
     this.kv.put('user', account);
     this.kv.delete('attempts');
     this.kv.delete('sessions');
+    this.kv.delete('keys');
+    this.kv.delete('enroll');
+    this.kv.delete('linkChallenge');
     return this.signIn(account, address, now);
   }
 
@@ -162,16 +188,26 @@ export class CoursebookAccount {
     const current = this.kv.get('study') || {revision: 0, records: {}};
     if (revision !== current.revision) return reply({error: 'conflict', ...current}, 409);
     const records = {...current.records, ...changes};
-    if (Object.keys(records).length > 950 || Buffer.byteLength(JSON.stringify(records)) > 900000) {
+    if (Object.keys(records).length > 2000 || Buffer.byteLength(JSON.stringify(records)) > 900000) {
       return failure(413, 'too_large');
     }
     const next = revision + 1;
     this.kv.put('study', {revision: next, records});
+    // Timer checkpoints, navigation and notes must not produce main-site writes.
+    const changedCounts = Object.entries(changes).some(([key, value]) => {
+      const prior = current.records[key];
+      const field = key.replace(/^(?:mao|history)_/, '');
+      if (field === 'stars') return true;
+      if (field === 'prefs') return (value.practiceEpoch || 0) !== (prior?.practiceEpoch || 0);
+      return field.startsWith('q_') && (!prior || ['graded','wrong','practiceEpoch'].some(k => value[k] !== prior[k]));
+    });
+    if (changedCounts && this.kv.get('link')) this.ctx.waitUntil(publishSummary(this));
     return reply({revision: next});
   }
 
   async alarm() {
     const now = Date.now();
+    if (this.kv.get('publishRetry')) await publishSummary(this);
     const next = [];
     const item = this.kv.get('challenge');
     if (item?.expires > now) next.push(item.expires);
@@ -181,6 +217,8 @@ export class CoursebookAccount {
       if (until > now) next.push(until);
       else this.kv.delete(key);
     }
+    const retry = this.kv.get('publishRetry');
+    if (retry) next.push(retry);
     if (next.length) await this.storage.setAlarm(Math.min(...next));
   }
 }

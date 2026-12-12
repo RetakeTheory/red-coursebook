@@ -222,8 +222,17 @@ main{flex:1;min-width:0;min-height:0;overflow:auto;padding:var(--gutter)}
 .note-input{width:100%;min-height:95px;resize:vertical;border:1px solid var(--strong-line);border-radius:8px;background:var(--soft);color:var(--ink);font:inherit;padding:9px;margin:8px 0 14px}
 .note-quote{margin:5px 0 9px;background:var(--soft);border-radius:6px;padding:6px 10px;color:var(--muted);overflow-wrap:anywhere}
 .note-row{padding:8px 0 12px;border-bottom:1px solid var(--line)}.notes-list{margin-bottom:15px}.note-copy{white-space:pre-wrap;overflow-wrap:anywhere}
-.answer-mask{vertical-align:baseline;display:inline-block;max-width:100%;margin:0 .15em;padding:.09em .55em;border:1px dashed var(--strong-line);border-radius:7px;background:var(--soft);color:var(--accent);font:inherit;line-height:1.55;text-align:start;overflow-wrap:anywhere}
-.answer-mask .ic{width:.8em;height:.8em;margin-right:.3em}.answer-mask[aria-pressed=true]{color:var(--green);background:var(--green-soft);border-color:var(--green)}
+.study-stem{line-height:2;white-space:normal;text-wrap:pretty}
+.answer-mask{position:relative;vertical-align:baseline;display:inline-block;min-width:3em;max-width:calc(100% - .3em);margin:0 .15em;padding:0 .3em;border:0;border-bottom:2px solid var(--blank);border-radius:4px 4px 0 0;background:var(--soft);color:var(--accent);font:inherit;line-height:1.8;text-align:center;overflow-wrap:anywhere}
+.answer-value{display:block;white-space:pre-line}
+.answer-mask[aria-pressed=false] .answer-value{visibility:hidden;user-select:none}
+.answer-cover{position:absolute;inset:0;display:flex;gap:.4em;align-items:center;justify-content:center;font-size:16px}
+.answer-cover .ic{width:19px;height:19px}
+.answer-mask[aria-pressed=true] .answer-cover{display:none}
+.answer-mask[aria-pressed=true]{color:var(--green);background:var(--green-soft);border-color:var(--green)}
+.answer-mask.answer-block{display:block;margin:18px 0 0;width:100%;max-width:100%;padding:12px 16px;text-align:left;border:1px solid var(--line);border-radius:9px;font-size:.92em;line-height:1.85}
+.answer-mask.answer-block[aria-pressed=true]{border-color:transparent}
+.perfect-confetti{position:fixed;inset:0;width:100%;height:100%;z-index:50;pointer-events:none}
 .book-toast{position:fixed;bottom:19px;left:50%;transform:translate(-50%,7px);z-index:30;opacity:0;pointer-events:none;display:flex;align-items:center;gap:8px;max-width:90vw;padding:9px 16px;border:1px solid var(--strong-line);border-radius:10px;background:var(--ink);color:var(--surface);font-size:13px;transition:opacity .34s ease,transform .34s ease}
 .book-toast.visible{opacity:1;transform:translate(-50%,0)}.book-toast .ic{width:16px;height:16px}
 
@@ -490,7 +499,7 @@ button{transition:background-color .15s,color .15s,border-color .15s,transform .
   .just-graded .result-icon path{stroke-dasharray:28;animation:mark .26s var(--ease)}
   .just-graded .feedback{animation:verdict .22s var(--ease)}
   .starred-now .ic{animation:star .28s var(--ease)}
-  .answer-mask[aria-pressed=true] span{animation:reveal .22s var(--ease)}
+  .answer-mask[aria-pressed=true] .answer-value{animation:reveal .22s var(--ease)}
   .book-dialog[open],.reset-dialog[open],.tools-menu:not([hidden]){animation:panel .22s var(--ease)}
   .submit-dialog[open] .flight .ic:last-child{animation:send .35s var(--ease)}
   dialog[open]::backdrop{animation:dim .18s ease-out}

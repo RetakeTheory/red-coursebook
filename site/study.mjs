@@ -21,27 +21,34 @@ export function studyCard(question, index, length, chapter, star, seen) {
   const title = el('h2', 'question-title study-stem');
   title.tabIndex = -1;
   const answers = filledAnswers(question), open = new Set();
-  function mask(answer, i) {
-    const chip = el('button', 'answer-mask');
+  const count = (question.stem.match(blankPattern()) || []).length;
+  const inline = count === answers.length && answers.every(a => a.length <= 10);
+  function mask(answer, i, block = false) {
+    const chip = el('button', 'answer-mask' + (block ? ' answer-block' : ''));
     chip.type = 'button'; chip.setAttribute('aria-pressed', 'false');
+    const text = el('span', 'answer-value', answer);
+    const cover = el('span', 'answer-cover');
+    cover.append(icon('eye'));
+    if (block) cover.append('揭开答案');
+    chip.append(text, cover);
     const paint = () => {
       const visible = open.has(i);
       chip.setAttribute('aria-pressed', String(visible));
       chip.setAttribute('aria-label', visible ? answer + '，点击重新遮住' : '揭开答案' + (answers.length > 1 ? ' ' + (i + 1) : ''));
-      chip.replaceChildren(...(visible ? [el('span', '', answer)] : [icon('eye'), el('span', '', '揭开答案')]));
+      text.setAttribute('aria-hidden', String(!visible));
     };
     chip.onclick = () => {
       if (open.has(i)) open.delete(i); else open.add(i);
       paint();
-      if (open.size === answers.length) seen();
+      if (open.size === (inline ? answers.length : 1)) seen();
     };
     paint(); return chip;
   }
-  const count = (question.stem.match(blankPattern()) || []).length;
-  if (count && count === answers.length) {
+  if (inline) {
     title.append(questionText(question.stem, {blank: i => mask(answers[i], i)}));
   } else {
-    title.append(questionText(question.stem), ' ', mask(answers.join('；'), 0));
+    const parts = question.options.filter(o => question.answer.includes(o.key)).map(o => o.text);
+    title.append(questionText(question.stem), mask(parts.join('\n'), 0, true));
   }
   const actions = el('div', 'panel-actions');
   actions.append(button('上一题', 'left', 'prev', 'ghost', index === 0),

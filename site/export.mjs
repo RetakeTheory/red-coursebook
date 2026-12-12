@@ -1,5 +1,6 @@
 import {button, el, openPanel} from './ui.mjs';
 import {kinds} from './model.mjs';
+import {blankPattern} from './icons.mjs';
 
 const encoder = new TextEncoder();
 const scopes = {all: '错题本', stars: '星标题', mistakes: '答错的题'};
@@ -21,7 +22,7 @@ export function bookSections(bank, groups, scope) {
       const source = q.sourceKind && q.sourceKind !== q.kind ? '（原' + kinds[q.sourceKind] + '区）' : '';
       const label = [chapters.get(q.chapter), kinds[q.kind], '第 ' + q.number + ' 题' + source].filter(Boolean).join(' ');
       items.push({
-        stem: '【' + label + '】' + q.stem,
+        stem: '【' + label + '】' + q.stem.replace(blankPattern(), '______'),
         options: q.options.map(o => o.key + '．' + o.text),
         answer: '正确答案　' + [...q.answer].join('、')
       });

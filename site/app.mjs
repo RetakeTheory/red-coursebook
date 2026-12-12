@@ -7,6 +7,7 @@ import {openExport} from './export.mjs';
 import {answerStatus,states,progressCounts,practiceProgress,paintOptions,verdict} from './answer-ui.mjs';
 import {annotatedText,annotationTools} from './annotations.mjs';
 import {studyCard} from './study.mjs';
+import {celebrate} from './celebrate.mjs';
 import {restoredEvidence,gradedEvidence,measureReadiness,createReadinessPanel} from './readiness.mjs';
 
 const $=id=>document.getElementById(id);
@@ -14,7 +15,9 @@ const modes={practice:'练习模式',test:'测试模式',study:'复习模式',wr
 const themes={system:['monitor','跟随系统'],light:['sun','浅色'],dark:['moon','深色']};
 const scheme=matchMedia('(prefers-color-scheme: dark)');
 const owns=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
-const bankFiles={xi:'bank.json',mao:'mao.json'},banks=new Map();
+const bankFiles={xi:'bank.json',mao:'mao.json',history:'history.json'},banks=new Map();
+const courseNames={xi:'习概',mao:'毛概',history:'近代史'};
+const supportsFull=id=>id==='mao'||id==='history';
 const freshPrefs=()=>({mode:'practice',kind:'all',chapter:'all',theme:'system',place:{},
   shuffle:false,practiceSetup:true,wrongSetup:true,wrongSource:'mistakes',testSetup:false,testFormat:'single',testLayout:'single',
   practiceSeed:0,practiceStarted:false,practiceEpoch:0});
@@ -245,7 +248,10 @@ function submitExam(){
   // Persist the sealed paper first so an interrupted submission can resume.
   exam.pendingPractice={epoch:prefs.practiceEpoch};saveExam();
   applySubmittedAnswers(exam,prefs.testFormat);
-  starsOnly=false;render();$('main').scrollTop=0;announce('已交卷，得分 '+testResult(exam,byId).score+' 分');
+  starsOnly=false;render();$('main').scrollTop=0;
+  const result=testResult(exam,byId);
+  announce('已交卷，得分 '+result.score+' 分');
+  if(result.max>0&&result.score===result.max&&!reduceMotion)celebrate(page().querySelector('.score-large'));
 }
 function switchControl(text,glyph,checked){
   const line=el('button','shuffle-option');line.type='button';line.setAttribute('role','switch');line.setAttribute('aria-checked',String(checked));
@@ -257,7 +263,7 @@ function shuffleOption(){
   line.dataset.action='set-shuffle';return line;
 }
 function confirmPracticeReset(){
-  const name=bankId==='mao'?'毛概':'习概';
+  const name=courseNames[bankId];
   const dialog=el('dialog','reset-dialog'),heading=el('h2','','重置'+name+'的练习进度？');
   heading.id='reset-heading';dialog.setAttribute('aria-labelledby',heading.id);
   const message=el('p','','本题库的练习作答、位置、用时和满分准备度会清零。错题本和测试记录会保留。');
@@ -363,7 +369,7 @@ function testForm(){
     choices.append(b);
   }
   box.append(choices);
-  if(bankId==='mao'){
+  if(supportsFull(bankId)){
     const full=button('全做 '+questions.length+' 题','book',null,'ghost full-paper-choice');
     full.dataset.format='full';full.setAttribute('aria-pressed',String(prefs.testFormat==='full'));box.append(full);
   }
@@ -420,7 +426,8 @@ function credits(box){
     {role:'开发制作',name:'reshi',glyph:'device',photo:'reshi.jpg',contact:'QQ: 2377378565',
       thumbnails:'reshi-44.png 1x, reshi-88.png 2x, reshi-132.png 3x, reshi-176.png 4x'},
     {role:'习概题库提供者',name:'Miraitowa',glyph:'book',photo:'miraitowa.jpg'},
-    {role:'毛概题库提供者',name:'ailing',glyph:'book',photo:'ailing.jpg'}
+    {role:'毛概题库提供者',name:'ailing',glyph:'book',photo:'ailing.jpg'},
+    {role:'近代史题库提供者',name:'夕米rice',glyph:'book',photo:'rice.jpg'}
   ];
   for(const {role,name,glyph,photo,contact,thumbnails} of people){
     const item=el('div'),label=el('dt'),person=el('dd');
@@ -697,7 +704,7 @@ function renderRight(ids,at){
   if(!isTest||exam.view!=='summary')markCurrent(at);
 }
 function updateReadiness(){
-  readiness.update(measureReadiness(questions,records,prefs.practiceEpoch),bankId==='mao'?'毛概':'习概');
+  readiness.update(measureReadiness(questions,records,prefs.practiceEpoch),courseNames[bankId]);
 }
 function activeCard(ids,at){
   const id=ids[at],q=byId.get(id);
@@ -736,6 +743,7 @@ function render(){
   else if(wholePaper())contents.push(wholeView(ids));
   else contents.push(ids.length?activeCard(ids,at):blankWrong());
   page().replaceChildren(...contents);renderRight(ids,at);
+  if(home&&!native)window.dispatchEvent(new Event('coursebook:menu'));
   if(wholePaper()&&at)scrollToQuestion(ids[at]);
 }
 async function closeApp(){
@@ -854,6 +862,12 @@ function setHandlers(){
   if(scheme.addEventListener)scheme.addEventListener('change',syncTheme);else scheme.addListener(syncTheme);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopClock();else startClock();});
   window.addEventListener('coursebook:checkpoint',()=>{stopClock();startClock();});
+  window.addEventListener('coursebook:records',event=>{
+    if(!booted||prefs.mode!=='practice'||!prefs.practiceSetup)return;
+    const focus=page().contains(document.activeElement)?document.activeElement.dataset.kind:null;
+    saved=event.detail;openBank(bankId);prefs.mode='practice';prefs.practiceSetup=true;render();
+    if(focus)page().querySelector('[data-kind="'+focus+'"]')?.focus({preventScroll:true});
+  });
   window.addEventListener('pagehide',stopClock);
   if(native){
     if(window.NL_OS==='Darwin'){
@@ -895,7 +909,7 @@ function openBank(id){
   else if(p.mode==='credits'&&owns(modes,p.returnMode))prefs.mode=p.returnMode;
   if(p.kind==='all'||questions.some(q=>q.kind===p.kind))prefs.kind=p.kind;
   if(chapters.has(p.chapter))prefs.chapter=p.chapter;
-  if(owns(randomPapers,p.testFormat)||(id==='mao'&&p.testFormat==='full'))prefs.testFormat=p.testFormat;
+  if(owns(randomPapers,p.testFormat)||(supportsFull(id)&&p.testFormat==='full'))prefs.testFormat=p.testFormat;
   else if((p.testFormat==null||p.testFormat==='random')&&!p.testSetup&&storedExam('random'))prefs.testFormat='random';
   if(p.testLayout==='whole')prefs.testLayout='whole';
   if(p.wrongSource==='stars')prefs.wrongSource='stars';

@@ -3,8 +3,9 @@ import {CoursebookAccount, failure, reply, clearCookie} from './account.mjs';
 
 export {CoursebookAccount};
 
-const authRoutes = new Set(['code', 'register', 'reset', 'login']);
-const sessionRoutes = new Set(['session', 'status', 'sync', 'logout']);
+const authRoutes = new Set(['code', 'register', 'reset', 'login', 'passkey-options', 'passkey-login']);
+const sessionRoutes = new Set(['session', 'status', 'sync', 'logout', 'manage', 'passkey-create',
+  'passkey-save', 'passkey-delete', 'link-start', 'link-finish', 'unlink']);
 const emailPattern = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
 async function readBody(request, maxBytes) {
@@ -54,10 +55,17 @@ async function route(request, env) {
     if (!(await env.AUTH_LIMIT.limit({key})).success ||
         (action === 'code' && !(await env.MAIL_LIMIT.limit({key})).success)) return failure(429, 'slow_down');
   }
-  const data = writing ? await readBody(request, action === 'sync' ? 1024 * 1024 : 4096) : {};
+  const limit = action === 'sync' ? 1024 * 1024 : action.startsWith('passkey-') ? 32768 : 4096;
+  const data = writing ? await readBody(request, limit) : {};
   if (!data) return failure(400, 'invalid');
-  let address = cookie?.[1];
-  if (auth) {
+  let address = cookie?.[1], proof;
+  if (auth && action.startsWith('passkey-')) {
+    const {beginLogin, locate} = await import('./passkeys.mjs');
+    if (action === 'passkey-options') return beginLogin(env, origin);
+    proof = await locate(env, request.headers.get('Cookie'), data.response);
+    if (!proof) return failure(400, 'passkey_failed');
+    address = proof.address;
+  } else if (auth) {
     const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
     const [local, domain] = email.split('@');
     if (email.length > 254 || local.length > 64 || !emailPattern.test(email) ||
@@ -71,7 +79,7 @@ async function route(request, env) {
   const account = env.ACCOUNTS.getByName(address);
   return account.fetch('https://account.internal/' + action, {
     method: 'POST',
-    body: JSON.stringify({data, address, session: auth ? null : cookie[2]})
+    body: JSON.stringify({data, address, proof, origin, session: auth ? null : cookie[2]})
   });
 }
 

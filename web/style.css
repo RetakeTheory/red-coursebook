@@ -57,6 +57,20 @@
 .profile-state[data-status=retry],.profile-state[data-status=expired]{color:var(--red)}
 .profile-actions{display:grid;gap:10px;margin-top:16px}
 .profile-actions button{min-height:44px}
+.security-panel{display:grid;color:var(--muted);font-size:14px;border-top:1px solid var(--line);margin-bottom:12px}
+.security-panel .quiet,.credential-row{min-height:48px;padding:5px 0;gap:8px;justify-content:flex-start;color:var(--ink);font-size:15px;border-radius:0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.security-panel .quiet:hover{color:var(--accent);background:var(--accent-soft)}
+.security-panel small{margin-left:auto;font-size:13px;color:var(--muted)}
+.security-panel .ic{color:var(--accent);width:18px;height:18px}
+.security-description{font-size:14px;font-weight:400;line-height:1.6;color:var(--muted);margin:10px 0 0}
+.auth-dialog a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.credential-list{display:grid;gap:5px}
+.credential-row{display:flex;justify-content:space-between;flex-wrap:nowrap;padding:8px 0;align-items:center}
+.credential-row>div{min-width:0;overflow-wrap:anywhere}
+.credential-row small{display:block;color:var(--muted)}
+.credential-row button{flex:none;color:var(--red)}
+.auth-dialog form>.ghost{min-height:44px;margin-top:-6px;font-size:15px}
+.auth-dialog button[aria-busy=true]{opacity:.55;cursor:wait}
 @media(max-width:940px){
   #open-account{width:39px;min-height:39px;padding:0}
   .account-label{display:none}

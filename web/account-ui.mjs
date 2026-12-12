@@ -1,5 +1,6 @@
 import {el, button, openPanel} from './ui.mjs';
 import {icon} from './icons.mjs';
+import {passkeyLogin, securityPanel} from './security-ui.mjs';
 import {account, request, authenticate, reloadAccount, importRecords} from './store.mjs';
 
 const messages = {
@@ -121,7 +122,11 @@ function credentials(mode = 'login', previousEmail = '') {
       switchTo('注册账号', 'register');
       switchTo('忘记密码？', 'reset');
     } else switchTo('返回登录', 'login');
-    form.append(out, submit, links);
+    if (reset) form.append(el('p','security-description','重设后会退出其他设备，并移除原来的通行密钥。'));
+    form.append(out, submit);
+    const passkey = login && passkeyLogin(out);
+    if (passkey) form.append(passkey);
+    form.append(links);
     panel.append(form);
     form.onsubmit = async event => {
       event.preventDefault();
@@ -179,7 +184,9 @@ function profile() {
     if (account.empty && account.hasGuest) item('导入本机游客记录', 'book', importRecords, 'primary');
     item('同步并刷新', 'sync', () => reloadAccount());
     item('退出登录', 'logout', () => reloadAccount(true));
-    dialog.append(email, state, out, actions);
+    const settings = el('div','security-panel');
+    dialog.append(email, state, settings, out, actions);
+    void securityPanel(settings,out);
   });
   panel.querySelector('.panel-close').focus();
 }
@@ -207,4 +214,14 @@ export function setupAccount() {
     if (account.user && account.status !== 'expired') profile();
     else credentials('login', account.user?.email);
   };
+  const openRequested = () => {
+    if (account.status === 'loading') return;
+    const params = new URL(location.href).searchParams;
+    if (!params.has('account') && (!params.has('practice') || account.user)) return;
+    if (account.user) history.replaceState(null,'',location.pathname);
+    window.removeEventListener('coursebook:account',openRequested);
+    toggle.click();
+  };
+  window.addEventListener('coursebook:account',openRequested);
+  openRequested();
 }

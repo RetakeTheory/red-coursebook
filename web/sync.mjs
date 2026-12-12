@@ -15,7 +15,7 @@ function mergeMap(base, local, remote) {
 export function mergeRecord(key, base, local, remote) {
   if (remote === undefined || equal(base, remote)) return local;
   if (equal(local, base) || equal(local, remote)) return remote;
-  const field = key.replace(/^mao_/, '');
+  const field = key.replace(/^(?:mao|history)_/, '');
   if (field === 'stars' || field === 'library') return mergeMap(base, local, remote);
   if (field === 'study') return {...remote, ...local, seen: {...remote.seen, ...local.seen}};
   if (field === 'prefs') {
@@ -47,7 +47,7 @@ export function mergeRecord(key, base, local, remote) {
   return local;
 }
 
-const keyPattern = /^(?:library|(?:mao_)?(?:prefs|stars|study|practice_time|exam(?:_single|_multi|_mixed|_full)?|review(?:_stars)?|(?:q|notes)_(?:C\d{2})?[SM]\d{2,3}))$/;
+const keyPattern = /^(?:library|(?:(?:mao|history)_)?(?:prefs|stars|study|practice_time|exam(?:_single|_multi|_mixed|_full)?|review(?:_stars)?|(?:q|notes)_(?:C\d{2})?[SM]\d{2,3}))$/;
 export function isStudyKey(key) {
   return keyPattern.test(key);
 }

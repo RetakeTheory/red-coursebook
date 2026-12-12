@@ -9,6 +9,33 @@ import {gradedEvidence,measureReadiness,restoredEvidence} from '../site/readines
 const bank=JSON.parse(await readFile(new URL('../site/bank.json',import.meta.url),'utf8')).questions;
 const byId=new Map(bank.map(q=>[q.id,q]));
 const mao=JSON.parse(await readFile(new URL('../site/mao.json',import.meta.url),'utf8'));
+const history=JSON.parse(await readFile(new URL('../site/history.json',import.meta.url),'utf8'));
+
+test('History keeps the printed numbering, all 2012 options and every answer',()=>{
+  const {questions}=history;
+  assert.equal(questions.length,500);
+  assert.equal(questions.reduce((total,q)=>total+q.options.length,0),2012);
+  for(const [i,q] of questions.entries()){
+    const single=i<370,n=single?i+1:i-369;
+    assert.equal(q.id,(single?'S':'M')+String(n).padStart(2,'0'));
+    assert.equal(q.number,n);
+    assert.equal(q.kind,single?'single':'multi');
+    assert.ok(q.stem.includes('（　　）'));
+    assert.doesNotMatch(q.stem,/[（(]\s*[A-E][A-E\s]*[）)]/);
+    assert.match(q.options.map(o=>o.key).join(''),/^ABCDE?$/);
+    assert.ok(q.options.every(o=>o.text.trim().length>0));
+    assert.equal(q.answer.length===1,single);
+    assert.equal(q.options.filter(o=>q.answer.includes(o.key)).map(o=>o.key).join(''),q.answer);
+  }
+  const paper=newTest(questions,100,0,'full');
+  assert.deepEqual(paper.ids,questions.map(q=>q.id));
+  const lookup=new Map(questions.map(q=>[q.id,q]));
+  paper.picks=Object.fromEntries(questions.map(q=>[q.id,q.answer]));
+  assert.equal(testResult(paper,lookup).score,1500);
+  const entry=bookSections(history,{stars:['S370'],mistakes:['M130']},'all').sections;
+  assert.ok(entry[0].items[0].stem.includes('______'));
+  assert.ok(entry[1].items[0].answer.includes('A、B、C、D'));
+});
 
 test('Unsubmitted tests and pending multiple answers never reveal the key',()=>{
   const entry={picked:'AC',graded:false};
@@ -110,7 +137,7 @@ test('Interrupted submission replay credits each paper once while a new paper ca
 test('Full-bank readiness gives partial credit and only reports 100 when every question is consolidated',()=>{
   const records={};
   assert.equal(measureReadiness([],records,0).percent,0);
-  for(const questions of [bank,mao.questions]){
+  for(const questions of [bank,mao.questions,history.questions]){
     const total=questions.length,first=questions[0].id;
     records[first]={readiness:gradedEvidence(null,false)};
     assert.ok(measureReadiness(questions,records,0).percent>0);
@@ -147,8 +174,8 @@ test('Mao chapters preserve printed numbering, options and the printed multiple-
   const special=mao.questions.find(q=>q.id==='C01S17');
   assert.deepEqual([special.sourceKind,special.kind,special.answer],['single','multi','ACE']);
 });
-test('Both banks draw each requested paper without repeats and award 60 for a perfect paper',()=>{
-  for(const questions of [bank,mao.questions]){
+test('All three banks draw each requested paper without repeats and award 60 for a perfect paper',()=>{
+  for(const questions of [bank,mao.questions,history.questions]){
     const lookup=new Map(questions.map(q=>[q.id,q]));
     for(const [format,single,multi] of [['single',20,0],['multi',0,12],['mixed',10,6]]){
       const length=single+multi,plan=paperPlan(format,questions);
@@ -230,7 +257,7 @@ test('Unattempted, wrong and correct answers partition an early submission',()=>
   assert.deepEqual(testResult(e,byId),{right:2,wrong:2,unanswered:12,score:8,max:60});
 });
 test('Review masks contain the canonical answer texts, including separate blanks',()=>{
-  for(const q of [...bank,...mao.questions]){
+  for(const q of [...bank,...mao.questions,...history.questions]){
     const expected=q.options.filter(o=>q.answer.includes(o.key)).map(o=>o.text).join('；');
     assert.equal(filledAnswers(q).join('；').replace(/[、；;]/gu,''),expected.replace(/[、；;]/gu,''));
   }

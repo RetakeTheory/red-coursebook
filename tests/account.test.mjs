@@ -2,6 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, {CoursebookAccount} from '../web/server/worker.mjs';
 import {mergeRecord, studyKeys} from '../web/sync.mjs';
+import {totals} from '../web/server/main-link.mjs';
+
+test('the main site receives only current aggregate counts, never notes or answers',()=>{
+  const result=totals({history_stars:{M130:true,S369:true},history_notes_M130:[{text:'private'}],
+    history_prefs:{practiceEpoch:2},history_q_S369:{practiceEpoch:1,graded:true,wrong:true},
+    history_q_M130:{practiceEpoch:2,graded:true,picked:'ABCD'},mao_q_C01S01:{graded:true}});
+  assert.deepEqual(result.history,{total:500,graded:1,wrong:1,stars:2});
+  assert.equal(result.xi.graded,0);
+  assert.equal(result.mao.graded,1);
+  assert.deepEqual(mergeRecord('history_stars',{}, {M130:true}, {S369:true}),{M130:true,S369:true});
+});
+
+test('foreground timers and private annotations alone never trigger a main-site update', async () => {
+  const {api, register, accounts, env} = fixture();
+  const account = await register();
+  const object = accounts.values().next().value;
+  const jobs = [], sent = [];
+  object.ctx.waitUntil = job => jobs.push(job);
+  env.MAILER.study = async msg => { sent.push(msg); return {ok:true}; };
+  object.kv.put('link', {generation:'test'});
+  const update = (revision,changes) => api('sync',{revision, changes, userId:account.json.user.id},account.cookie);
+  assert.equal((await update(0,{history_notes_M10:[{text:'private'}],practice_time:{ms:8,epoch:0}})).status,200);
+  assert.equal(sent.length,0);
+  await update(1,{history_q_S370:{picked:'C',graded:true,wrong:false}});
+  await update(2,{history_prefs:{practiceEpoch:1}});
+  await Promise.all(jobs);
+  assert.deepEqual(sent.map(x=>x.counts.history.graded),[1,0]);
+  assert.doesNotMatch(JSON.stringify(sent),/private|picked|reader@/i);
+});
 
 const site = 'https://book.example.org';
 const reader = {email: 'Reader@Example.org', password: 'example-passphrase'};
@@ -54,6 +83,10 @@ test('guest session, request validation and send limits precede account creation
   const {api, accounts, env} = fixture();
   assert.deepEqual((await api('session')).json, {user: null});
   assert.equal((await api('sync', {})).status, 401);
+  for(const action of ['manage','link-start','link-finish','unlink','passkey-create','passkey-save','passkey-delete']){
+    assert.equal((await api(action,{})).status,401);
+  }
+  for(const action of ['lookup','index'])assert.equal((await api(action,{})).status,404);
   assert.equal((await api('login')).status, 405);
   assert.equal((await api('code', signup, '', {Origin: 'https://example.com'})).status, 403);
   assert.equal((await api('code', signup, '', {'X-Coursebook': ''})).status, 403);

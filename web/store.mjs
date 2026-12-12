@@ -6,6 +6,7 @@ export const native = false;
 export const account = {user: null, status: 'loading', empty: true, hasGuest: false};
 let cloud = {}, baseline = {}, pending = {}, revision = 0;
 let timer, running, paused = false, needsRefresh = false, rememberQueued = false;
+let checking = false, applying = false;
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('red-coursebook-account') : null;
 const checkpoint = () => window.dispatchEvent(new Event('coursebook:checkpoint'));
 const cacheKey = () => 'coursebook-unsent-' + account.user.id;
@@ -49,7 +50,7 @@ function changesFor(batch) {
 
 export async function restore() {
   const local = studyKeys(await guest.restore());
-  account.hasGuest = Object.keys(local).some(key => !['library', 'prefs', 'mao_prefs'].includes(key));
+  account.hasGuest = Object.keys(local).some(key => !['library', 'prefs', 'mao_prefs','history_prefs'].includes(key));
   let snapshot;
   try { snapshot = await request('session'); }
   catch { status('offline'); return local; }
@@ -62,13 +63,21 @@ export async function restore() {
   baseline = structuredClone({...cloud, ...changesFor(pending)});
   if (Object.keys(pending).length) { status('pending'); deferred(); }
   else status('synced');
-  return structuredClone(baseline);
+  const loaded = structuredClone(baseline);
+  const course = new URL(location.href).searchParams.get('practice');
+  if (['xi','mao','history'].includes(course)) {
+    const key = course === 'xi' ? 'prefs' : course + '_prefs';
+    loaded.library = {...loaded.library, bank:course};
+    loaded[key] = {...loaded[key], mode:'practice', practiceSetup:false};
+    history.replaceState(null,'',location.pathname);
+  }
+  return loaded;
 }
 
 export function save(key, value) {
   if (paused) return Promise.resolve();
   if (!account.user) {
-    if (!['library', 'prefs', 'mao_prefs'].includes(key)) account.hasGuest = true;
+    if (!['library', 'prefs', 'mao_prefs','history_prefs'].includes(key)) account.hasGuest = true;
     return guest.save(key, value);
   }
   pending[key] = {base: baseline[key], value: structuredClone(value)};
@@ -114,6 +123,7 @@ async function send() {
     }
   }
   if (!paused) status(needsRefresh ? 'refresh' : 'synced');
+  if (needsRefresh) setTimeout(applyLatest, 0);
   return true;
 }
 
@@ -167,20 +177,49 @@ export async function importRecords() {
   reload();
 }
 
+function atMenu() {
+  return !paused && !document.hidden && !running && !Object.keys(pending).length &&
+    document.querySelector('.practice-form') && !document.querySelector('dialog[open]');
+}
+
+async function applyLatest() {
+  if (applying || !needsRefresh || !atMenu()) return;
+  applying = true;
+  try {
+    const next = await request('session');
+    if (!atMenu() || !needsRefresh || next.revision < revision) return;
+    if (next.user?.id !== account.user.id) return status('expired');
+    cloud = next.records;
+    revision = next.revision;
+    baseline = structuredClone(cloud);
+    account.empty = revision === 0;
+    needsRefresh = false;
+    window.dispatchEvent(new CustomEvent('coursebook:records', {detail:structuredClone(cloud)}));
+    status('synced');
+  } catch { status('refresh'); }
+  finally { applying = false; }
+}
+
 // Pull a small revision check on return. Never replace a question under the reader.
 async function checkAccount() {
-  if (paused || !account.user || account.status === 'expired') return;
+  if (checking || paused || !account.user || document.hidden || account.status === 'expired') return;
   if (Object.keys(pending).length) return flush();
+  checking = true;
   try {
     const latest = await request('status');
     if (latest.user?.id !== account.user.id) return status('expired');
     if (latest.revision > revision) needsRefresh = true;
     if (!running && !Object.keys(pending).length) status(needsRefresh ? 'refresh' : 'synced');
+    if (needsRefresh) await applyLatest();
   } catch {
     if (account.status === 'synced') status('offline');
-  }
+  } finally { checking = false; }
 }
-if (channel) channel.onmessage = () => reload();
+
+setInterval(checkAccount, 15000);
+window.addEventListener('focus',checkAccount);
+window.addEventListener('coursebook:menu',applyLatest);
+if (channel) channel.onmessage = () => { checkpoint(); reload(); };
 window.addEventListener('pagehide', () => { if (account.user && !paused) queueMicrotask(flush); });
 window.addEventListener('online', checkAccount);
 window.addEventListener('offline', () => { if (account.status === 'synced') status('offline'); });
