@@ -1,12 +1,13 @@
 import {randomUUID, createHash} from 'node:crypto';
 import {failure, reply} from './account.mjs';
 
-const banks = {xi: ['',100], mao: ['mao_',340], history: ['history_',500]};
+import {courses, coursePrefix} from '../../site/courses.mjs';
 
 // Only these integers leave the coursebook. No selections, notes, credentials or email.
 export function totals(records) {
   const result = {};
-  for (const [course,[prefix,total]] of Object.entries(banks)) {
+  for (const [course,{total}] of Object.entries(courses)) {
+    const prefix = coursePrefix(course);
     const epoch = records[prefix+'prefs']?.practiceEpoch || 0;
     const stars = records[prefix+'stars'] || {};
     const count = {total, graded:0, wrong:0, stars:0};

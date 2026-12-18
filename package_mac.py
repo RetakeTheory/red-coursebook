@@ -62,7 +62,9 @@ def slices(binary,verify=False):
             if cmd==0x1d:signature=struct.unpack_from("<II",data,cursor+8)
             cursor+=length
         architecture={0x0100000c:"arm64",0x01000007:"x86_64"}[cpu]
-        assert minimum and (ROOT/"site"/"bank.json").read_bytes() in data
+        assert minimum
+        for filename in ("bank.json", "mao.json", "history.json", "sixiu.json"):
+            assert (ROOT/"site"/filename).read_bytes() in data, filename
         assert (ROOT/"site"/"app.mjs").read_bytes() in data
         if verify:
             assert signature
@@ -76,7 +78,10 @@ def package():
         raise SystemExit("Prepare the corrected universal runtime on macOS, then run npm run build.")
     RELEASE.mkdir(exist_ok=True)
     exe=PRODUCT/"RedCoursebook-win_x64.exe"
-    assert exe.read_bytes().startswith(b"MZ") and (ROOT/"site"/"bank.json").read_bytes() in exe.read_bytes()
+    windows = exe.read_bytes()
+    assert windows.startswith(b"MZ")
+    for filename in ("bank.json", "mao.json", "history.json", "sixiu.json"):
+        assert (ROOT/"site"/filename).read_bytes() in windows, filename
     shutil.copy2(exe,RELEASE/(NAME+".exe"))
     resources=CONTENTS/"Resources";resources.mkdir(exist_ok=True,parents=True)
     dest=CONTENTS/"MacOS"/"RedCoursebook";dest.parent.mkdir(exist_ok=True)

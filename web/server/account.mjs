@@ -1,5 +1,5 @@
 import {createHash, createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual} from 'node:crypto';
-import {isStudyKey} from '../sync.mjs';
+import {isStudyKey, studyField} from '../sync.mjs';
 import {manageLink, publishSummary, getLink} from './main-link.mjs';
 
 const minute = 60000;
@@ -43,7 +43,7 @@ function validRecords(changes) {
   return changes && typeof changes === 'object' && !Array.isArray(changes)
     && Object.entries(changes).every(([key, value]) => isStudyKey(key) && value !== null
       && (typeof value === 'object' || (key.endsWith('practice_time') && Number.isFinite(value)))
-      && (/^(?:(?:mao|history)_)?notes_/.test(key) === Array.isArray(value)) && safeValue(value));
+      && (studyField(key).startsWith('notes_') === Array.isArray(value)) && safeValue(value));
 }
 
 export class CoursebookAccount {
@@ -188,7 +188,8 @@ export class CoursebookAccount {
     const current = this.kv.get('study') || {revision: 0, records: {}};
     if (revision !== current.revision) return reply({error: 'conflict', ...current}, 409);
     const records = {...current.records, ...changes};
-    if (Object.keys(records).length > 2000 || Buffer.byteLength(JSON.stringify(records)) > 900000) {
+    // Four banks can store a result and an annotation for each of 1,218 questions.
+    if (Object.keys(records).length > 2500 || Buffer.byteLength(JSON.stringify(records)) > 900000) {
       return failure(413, 'too_large');
     }
     const next = revision + 1;
@@ -196,7 +197,7 @@ export class CoursebookAccount {
     // Timer checkpoints, navigation and notes must not produce main-site writes.
     const changedCounts = Object.entries(changes).some(([key, value]) => {
       const prior = current.records[key];
-      const field = key.replace(/^(?:mao|history)_/, '');
+      const field = studyField(key);
       if (field === 'stars') return true;
       if (field === 'prefs') return (value.practiceEpoch || 0) !== (prior?.practiceEpoch || 0);
       return field.startsWith('q_') && (!prior || ['graded','wrong','practiceEpoch'].some(k => value[k] !== prior[k]));

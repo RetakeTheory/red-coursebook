@@ -1,6 +1,7 @@
 // This module replaces the native store only in the web build.
 import * as guest from './guest-store.mjs';
-import {mergeRecord, studyKeys} from './sync.mjs';
+import {mergeRecord, studyKeys, studyField} from './sync.mjs';
+import {courses, coursePrefix} from './courses.mjs';
 
 export const native = false;
 export const account = {user: null, status: 'loading', empty: true, hasGuest: false};
@@ -48,13 +49,30 @@ function changesFor(batch) {
     [key, mergeRecord(key, change.base, change.value, cloud[key])]));
 }
 
+const hasProgress = key => key !== 'library' && studyField(key) !== 'prefs';
+
+// Open shared course links in both guest and signed-in sessions without resetting progress.
+function openCourse(records) {
+  const url = new URL(location.href);
+  if (!account.user && url.searchParams.has('practice')) return records;
+  const course = url.searchParams.get('practice') || url.searchParams.get('course');
+  if (!Object.hasOwn(courses, course)) return records;
+  const key = coursePrefix(course) + 'prefs';
+  records.library = {...records.library, bank:course};
+  records[key] = {...records[key], mode:'practice', practiceSetup:!url.searchParams.has('practice')};
+  url.searchParams.delete('practice');
+  url.searchParams.delete('course');
+  history.replaceState(history.state,'',url);
+  return records;
+}
+
 export async function restore() {
   const local = studyKeys(await guest.restore());
-  account.hasGuest = Object.keys(local).some(key => !['library', 'prefs', 'mao_prefs','history_prefs'].includes(key));
+  account.hasGuest = Object.keys(local).some(hasProgress);
   let snapshot;
   try { snapshot = await request('session'); }
-  catch { status('offline'); return local; }
-  if (!snapshot.user) { status('guest'); return local; }
+  catch { status('offline'); return openCourse(local); }
+  if (!snapshot.user) { status('guest'); return openCourse(local); }
   account.user = snapshot.user;
   revision = snapshot.revision;
   cloud = snapshot.records;
@@ -63,21 +81,13 @@ export async function restore() {
   baseline = structuredClone({...cloud, ...changesFor(pending)});
   if (Object.keys(pending).length) { status('pending'); deferred(); }
   else status('synced');
-  const loaded = structuredClone(baseline);
-  const course = new URL(location.href).searchParams.get('practice');
-  if (['xi','mao','history'].includes(course)) {
-    const key = course === 'xi' ? 'prefs' : course + '_prefs';
-    loaded.library = {...loaded.library, bank:course};
-    loaded[key] = {...loaded[key], mode:'practice', practiceSetup:false};
-    history.replaceState(null,'',location.pathname);
-  }
-  return loaded;
+  return openCourse(structuredClone(baseline));
 }
 
 export function save(key, value) {
   if (paused) return Promise.resolve();
   if (!account.user) {
-    if (!['library', 'prefs', 'mao_prefs','history_prefs'].includes(key)) account.hasGuest = true;
+    if (hasProgress(key)) account.hasGuest = true;
     return guest.save(key, value);
   }
   pending[key] = {base: baseline[key], value: structuredClone(value)};

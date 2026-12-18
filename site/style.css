@@ -38,7 +38,7 @@ svg.ic{width:18px;height:18px;display:inline-block;flex:none;fill:none;stroke:cu
 .titlebar #drag{flex:none;width:calc(var(--rail) - var(--gutter))}
 .titlebar .course-context{flex:1;min-width:0;gap:clamp(12px,1.75vw,26px);margin-right:12px;padding-left:var(--gutter);border-left:1px solid var(--line)}
 .course-switch{flex:none;border-radius:9px;background:var(--nav)}
-.course-switch button{padding:5px clamp(16px,1.8vw,30px);border-radius:8px;color:var(--muted);font-size:16px;font-weight:650;min-height:38px}
+.course-switch button{white-space:nowrap;padding:5px clamp(12px,1.5vw,24px);border-radius:8px;color:var(--muted);font-size:16px;font-weight:650;min-height:38px}
 .course-switch button:hover{color:var(--accent)}
 .course-switch button[aria-pressed=true]{color:var(--on-primary);background:var(--primary)}
 .titlebar .course-name{border-left:1px solid var(--strong-line);padding-left:clamp(12px,1.75vw,26px);font-size:clamp(15px,1.26vw,20px);font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -282,6 +282,7 @@ select:focus-visible,textarea:focus-visible{outline:2px solid var(--ring);outlin
   :root{--rail:66px;--gutter:12px}
   .shell main{padding:12px}.shell .card{padding:14px}
   .titlebar .course-context{margin-right:8px}
+  .titlebar .course-switch button{padding-inline:10px;font-size:15px}
   .workspace{grid-template-columns:minmax(0,1fr) 188px;gap:11px}
   .right{padding:11px}
   .legend{font-size:11px;gap:6px}.legend span{gap:2px}.legend .ic{width:12px}
@@ -304,7 +305,8 @@ select:focus-visible,textarea:focus-visible{outline:2px solid var(--ring);outlin
   .filters{order:3;margin:0;width:100%}.filters button{flex:1;min-height:32px;padding:4px}
   .course-header #course-context{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-bottom:6px}
   .course-header .course-name{width:100%;font-size:13px;color:var(--muted);margin:0}
-  .course-switch button{font-size:14px;padding-inline:22px}
+  .course-header .course-switch{width:100%;max-width:410px}
+  .course-header .course-switch button{flex:1 1 0;min-width:0;font-size:14px;min-height:40px;padding-inline:2px}
   .titlebar .window-title img{width:32px;height:32px}
   .option{min-height:48px;padding:9px 10px;gap:8px}
   .question-title{font-size:19px}
@@ -412,7 +414,7 @@ body:has(dialog[open]) .menu-art{visibility:hidden}
 @media(min-width:1100px) and (min-height:741px){
   .window-title strong{font-size:clamp(19px,1.62vw,25px)}
   .window-title img{width:clamp(42px,3.35vw,54px);height:auto}
-  .course-switch button{min-height:clamp(38px,4.9vh,48px);font-size:clamp(16px,1.27vw,20px);padding-inline:2.12vw}
+  .course-switch button{min-height:clamp(38px,4.9vh,48px);font-size:clamp(16px,1.27vw,20px);padding-inline:clamp(16px,1.65vw,30px)}
   .titlebar .course-name{font-size:clamp(16px,1.44vw,23px)}
   #open-tools{font-size:clamp(16px,1.25vw,20px)}
   .mode-nav{padding-top:clamp(36px,6vh,60px)}

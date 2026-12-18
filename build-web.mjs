@@ -1,13 +1,14 @@
 import {readFile, mkdir, copyFile, writeFile, readdir, unlink} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import {courses} from './site/courses.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const target = path.join(root, 'build', 'web');
 const shared = [
   'app.mjs', 'icons.mjs', 'model.mjs', 'readiness.mjs', 'celebrate.mjs',
   'mac-window.mjs', 'ui.mjs', 'answer-ui.mjs', 'export.mjs', 'annotations.mjs', 'study.mjs',
-  'bank.json', 'mao.json', 'history.json', 'style.css', 'mascot.png', 'icon.png',
+  'courses.mjs', ...Object.values(courses).map(c=>c.file), 'style.css', 'mascot.png', 'icon.png',
   'LICENSE.txt',
   'reshi.jpg', 'reshi-44.png', 'reshi-88.png', 'reshi-132.png', 'reshi-176.png',
   'miraitowa.jpg', 'ailing.jpg', 'rice.jpg'
@@ -32,7 +33,7 @@ html = html.replace('  <script src="neutralino.js"></script>\n', '')
   .replace('  <script src="neutralino.js"></script>\r\n', '')
   .replace('src="app.mjs"', 'src="web-main.mjs"')
   .replace('</head>', '  <script src="webauthn.js" defer></script>\n</head>')
-  .replace('<title>红课题本</title>', '<title>红课题本</title>\n  <meta name="application-version" content="' + version + '">\n  <meta name="description" content="习概、毛概与中国近现代史纲要在线练习、测试、复习和错题本。">')
+  .replace('<title>红课题本</title>', '<title>红课题本</title>\n  <meta name="application-version" content="' + version + '">\n  <meta name="description" content="习概、毛概、近代史和思修（思想道德与法治）在线练习、测试、复习和错题本。">')
   .replace('<link rel="stylesheet" href="style.css">', '<link rel="stylesheet" href="style.css">\n  <link rel="stylesheet" href="web.css">')
   .replace(/  <script nomodule>[\s\S]*?<\/script>/, '  <noscript>请开启 JavaScript 后使用红课题本。</noscript>');
 await writeFile(path.join(target, 'index.html'), html.replace(/\r\n/g, '\n'));

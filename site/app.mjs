@@ -1,3 +1,4 @@
+import {courses,coursePrefix} from './courses.mjs';
 import {icon,questionText} from './icons.mjs';
 import {selectOption,newTest,testResult,clockText,orderSeed,orderedOptions,questionPoints,paperPlan,randomPapers,kinds,bookGroups} from './model.mjs';
 import {native,restore,save,flush} from './store.mjs';
@@ -15,9 +16,7 @@ const modes={practice:'练习模式',test:'测试模式',study:'复习模式',wr
 const themes={system:['monitor','跟随系统'],light:['sun','浅色'],dark:['moon','深色']};
 const scheme=matchMedia('(prefers-color-scheme: dark)');
 const owns=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
-const bankFiles={xi:'bank.json',mao:'mao.json',history:'history.json'},banks=new Map();
-const courseNames={xi:'习概',mao:'毛概',history:'近代史'};
-const supportsFull=id=>id==='mao'||id==='history';
+const banks=new Map();
 const freshPrefs=()=>({mode:'practice',kind:'all',chapter:'all',theme:'system',place:{},
   shuffle:false,practiceSetup:true,wrongSetup:true,wrongSource:'mistakes',testSetup:false,testFormat:'single',testLayout:'single',
   practiceSeed:0,practiceStarted:false,practiceEpoch:0});
@@ -28,8 +27,7 @@ const readiness=createReadinessPanel();
 const menu=practiceProgress();
 const page=()=>$('desk');
 const announce=msg=>{$('announce').textContent=msg;};
-// The original bank keeps its 1.0.x storage keys so an upgrade resumes existing work.
-const bankKey=key=>bankId==='xi'?key:bankId+'_'+key;
+const bankKey=key=>coursePrefix(bankId)+key;
 const readCourse=key=>saved[bankKey(key)];
 function saveCourse(key,value){const name=bankKey(key);saved[name]=value;return save(name,value);}
 const setPrefs=()=>saveCourse('prefs',prefs);
@@ -263,7 +261,7 @@ function shuffleOption(){
   line.dataset.action='set-shuffle';return line;
 }
 function confirmPracticeReset(){
-  const name=courseNames[bankId];
+  const name=courses[bankId].name;
   const dialog=el('dialog','reset-dialog'),heading=el('h2','','重置'+name+'的练习进度？');
   heading.id='reset-heading';dialog.setAttribute('aria-labelledby',heading.id);
   const message=el('p','','本题库的练习作答、位置、用时和满分准备度会清零。错题本和测试记录会保留。');
@@ -369,7 +367,7 @@ function testForm(){
     choices.append(b);
   }
   box.append(choices);
-  if(supportsFull(bankId)){
+  if(courses[bankId].full){
     const full=button('全做 '+questions.length+' 题','book',null,'ghost full-paper-choice');
     full.dataset.format='full';full.setAttribute('aria-pressed',String(prefs.testFormat==='full'));box.append(full);
   }
@@ -508,15 +506,21 @@ function saveNotes(id,items){
   const b=card.querySelector('[data-notes]');
   if(b)b.lastElementChild.textContent=items.length?'批注 '+items.length:'批注';
 }
+// Printed Sixiu numbers skip four entries. Keep the same positions on the card and the sheet.
+const useSequence=()=>prefs.mode==='test'||prefs.mode==='study'||chapters.size>0||courses[bankId].sequential;
 function questionCard(q,ids,at,whole=false){
   const e=entry(q.id),isTest=prefs.mode==='test';
   const box=el('article','card question'),meta=el('div','question-meta'),index=el('div','index');
-  const sequence=isTest||chapters.size>0;
+  const sequence=useSequence();
   const number=sequence?at+1:q.number;
   const total=sequence?ids.length:questions.filter(item=>item.kind===q.kind).length;
   index.append('第',el('strong','',String(number).padStart(2,'0')),icon('slash'),String(total)+' 题');
   box.dataset.qid=q.id;box.id='question-'+q.id;
-  if(!whole)meta.append(el('span','badge '+q.kind,kinds[q.kind]));
+  if(!whole){
+    const badge=el('span','badge '+q.kind,kinds[q.kind]);
+    if(courses[bankId].sequential)badge.title='原题 '+kinds[q.kind]+' '+q.number;
+    meta.append(badge);
+  }
   const chapter=chapters.get(q.chapter);
   if(chapter){
     meta.classList.add('has-chapter');
@@ -694,7 +698,7 @@ function renderRight(ids,at){
     const group=indexed.filter(([q])=>(perChapter?q.chapter:q.kind)===key);if(!group.length)continue;
     holder.append(el('h3','',name));const grid=el('div','grid');
     for(const [q,i] of group){
-      const num=isTest||perChapter||study?i+1:q.number,b=el('button','',String(num).padStart(2,'0'));
+      const num=useSequence()?i+1:q.number,b=el('button','',String(num).padStart(2,'0'));
       b.type='button';b.dataset.goto=String(i);b.dataset.question=q.id;
       b.dataset.caption=(perChapter?chapters.get(q.chapter).label+' ':'')+kinds[q.kind]+'第 '+num+' 题';mapLabel(b,q);
       grid.append(b);
@@ -704,7 +708,7 @@ function renderRight(ids,at){
   if(!isTest||exam.view!=='summary')markCurrent(at);
 }
 function updateReadiness(){
-  readiness.update(measureReadiness(questions,records,prefs.practiceEpoch),courseNames[bankId]);
+  readiness.update(measureReadiness(questions,records,prefs.practiceEpoch),courses[bankId].name);
 }
 function activeCard(ids,at){
   const id=ids[at],q=byId.get(id);
@@ -834,7 +838,7 @@ function setHandlers(){
       case 'set-shuffle':prefs.shuffle=!prefs.shuffle;setPrefs();b.setAttribute('aria-checked',String(prefs.shuffle));break;
       case 'start-practice':
         if(!prefs.practiceStarted||!!prefs.practiceSeed!==prefs.shuffle)prefs.practiceSeed=orderSeed(prefs.shuffle);
-        prefs.practiceSetup=false;prefs.practiceStarted=true;setPrefs();render();focusQuestion();startClock();break;
+        prefs.practiceSetup=false;prefs.practiceStarted=true;setPrefs();saveLibrary();render();focusQuestion();startClock();break;
       case 'start-wrong':beginReview();prefs.wrongSetup=false;setPrefs();render();focusQuestion();startClock();break;
       case 'setup-test':showTestSetup();break;
       case 'open-legacy-test':{
@@ -909,7 +913,7 @@ function openBank(id){
   else if(p.mode==='credits'&&owns(modes,p.returnMode))prefs.mode=p.returnMode;
   if(p.kind==='all'||questions.some(q=>q.kind===p.kind))prefs.kind=p.kind;
   if(chapters.has(p.chapter))prefs.chapter=p.chapter;
-  if(owns(randomPapers,p.testFormat)||(supportsFull(id)&&p.testFormat==='full'))prefs.testFormat=p.testFormat;
+  if(owns(randomPapers,p.testFormat)||(courses[id].full&&p.testFormat==='full'))prefs.testFormat=p.testFormat;
   else if((p.testFormat==null||p.testFormat==='random')&&!p.testSetup&&storedExam('random'))prefs.testFormat='random';
   if(p.testLayout==='whole')prefs.testLayout='whole';
   if(p.wrongSource==='stars')prefs.wrongSource='stars';
@@ -947,11 +951,17 @@ function switchBank(id){
 }
 async function init(){
   setHandlers();
-  const [entries,data]=await Promise.all([Promise.all(Object.entries(bankFiles).map(async([id,file])=>{
+  const [entries,data]=await Promise.all([Promise.all(Object.entries(courses).map(async([id,{file}])=>{
     const res=await fetch(file);if(!res.ok)throw Error('题库加载失败');
     return [id,await res.json()];
   })),restore()]);
-  for(const [id,bank] of entries)banks.set(id,bank);
+  const picker=document.querySelector('.course-switch');
+  for(const [id,bank] of entries){
+    banks.set(id,bank);
+    const b=el('button','',courses[id].name);
+    b.type='button';b.dataset.bank=id;b.title=bank.course;
+    picker.append(b);
+  }
   saved=data;openBank(banks.has(data.library?.bank)?data.library.bank:'xi');
   reduceMotion=data.library?.reduceMotion===true;
   document.documentElement.classList.toggle('reduce-motion',reduceMotion);

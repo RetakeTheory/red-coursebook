@@ -79,6 +79,36 @@ function fixture() {
   return {env, api, register, sent, accounts};
 }
 
+test('Sixiu sync restores progress independently across devices and includes only counts in a linked summary', async () => {
+  const {api, register, accounts, env} = fixture();
+  const a = await register();
+  const b = await api('login', reader);
+  const account = accounts.values().next().value;
+  const sent = [], jobs = [];
+  account.ctx.waitUntil = job => jobs.push(job);
+  env.MAILER.study = async msg => { sent.push(msg.counts); return {ok:true}; };
+  account.kv.put('link', {generation:'test'});
+  const update = (revision,changes) => api('sync',{userId:a.json.user.id,revision,changes},a.cookie);
+  const changes = {
+    sixiu_q_SXS183:{picked:'A',graded:true,wrong:true},sixiu_notes_SXM099:[{text:'private'}],
+    sixiu_stars:{SXM099:true},sixiu_prefs:{mode:'test'},sixiu_exam_full:{picks:{SXS183:'A'}},
+    sixiu_review_stars:{at:0},sixiu_study:{seen:{SXM033:true}},sixiu_practice_time:{ms:10},
+    q_S01:{graded:true},history_q_S01:{graded:true}
+  };
+  assert.deepEqual(studyKeys({...changes, sixiu_q_S01:{}, q_SXS001:{}, sixiu_library:{}}),changes);
+  assert.equal((await update(0,{sixiu_notes_SXM099:{}})).status,400);
+  assert.equal((await update(0,changes)).status,200);
+  assert.deepEqual((await api('session',null,b.cookie)).json.records,changes);
+  assert.equal((await update(1,{sixiu_prefs:{practiceEpoch:1}})).status,200);
+  await Promise.all(jobs);
+  assert.deepEqual(sent[0].sixiu,{total:278,graded:1,wrong:1,stars:1});
+  assert.equal(sent[1].sixiu.graded,0);
+  assert.equal(sent[1].xi.graded,1);
+  assert.equal(sent[1].history.graded,1);
+  assert.deepEqual(mergeRecord('sixiu_stars',{}, {SXS001:true},{SXM099:true}),{SXS001:true,SXM099:true});
+  assert.deepEqual(mergeRecord('sixiu_notes_SXS001',[],[{text:'x'}],[{text:'y'}]),[{text:'y'},{text:'x'}]);
+});
+
 test('guest session, request validation and send limits precede account creation', async () => {
   const {api, accounts, env} = fixture();
   assert.deepEqual((await api('session')).json, {user: null});

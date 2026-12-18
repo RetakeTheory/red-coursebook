@@ -23,6 +23,8 @@ assert "launchable-activity: name='net.reshi.redcoursebook.CoursebookActivity'" 
 assert "uses-permission:" not in info
 with ZipFile(published) as release, ZipFile(rebuilt) as source:
     names = {n for n in source.namelist() if n.startswith("assets/")}
+    for bank in ("bank.json", "mao.json", "history.json", "sixiu.json"):
+        assert release.read("assets/" + bank) == (ROOT / "site" / bank).read_bytes(), bank
     assert names == {n for n in release.namelist() if n.startswith("assets/")}
     for name in names:
         shipped, built = release.read(name), source.read(name)

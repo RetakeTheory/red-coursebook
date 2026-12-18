@@ -12,10 +12,12 @@ function mergeMap(base, local, remote) {
   return result;
 }
 
+export const studyField = key => key.replace(/^(?:mao|history|sixiu)_/, '');
+
 export function mergeRecord(key, base, local, remote) {
   if (remote === undefined || equal(base, remote)) return local;
   if (equal(local, base) || equal(local, remote)) return remote;
-  const field = key.replace(/^(?:mao|history)_/, '');
+  const field = studyField(key);
   if (field === 'stars' || field === 'library') return mergeMap(base, local, remote);
   if (field === 'study') return {...remote, ...local, seen: {...remote.seen, ...local.seen}};
   if (field === 'prefs') {
@@ -47,9 +49,12 @@ export function mergeRecord(key, base, local, remote) {
   return local;
 }
 
-const keyPattern = /^(?:library|(?:(?:mao|history)_)?(?:prefs|stars|study|practice_time|exam(?:_single|_multi|_mixed|_full)?|review(?:_stars)?|(?:q|notes)_(?:C\d{2})?[SM]\d{2,3}))$/;
+const commonField = /^(?:prefs|stars|study|practice_time|exam(?:_single|_multi|_mixed|_full)?|review(?:_stars)?)$/;
 export function isStudyKey(key) {
-  return keyPattern.test(key);
+  const field = studyField(key);
+  if (key === 'library' || commonField.test(field)) return true;
+  if (key.startsWith('sixiu_')) return /^(?:q|notes)_SX[SM]\d{3}$/.test(field);
+  return /^(?:q|notes)_(?:C\d{2})?[SM]\d{2,3}$/.test(field);
 }
 export function studyKeys(entries) {
   return Object.fromEntries(Object.entries(entries).filter(([key]) => isStudyKey(key)));

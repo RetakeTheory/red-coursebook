@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {newTest,paperPlan,questionPoints,orderSeed,orderedOptions,shownLetters,selectOption,testResult,bookGroups} from '../site/model.mjs';
+import {courses} from '../site/courses.mjs';
 import {filledAnswers} from '../site/study.mjs';
 import {answerStatus,optionMark,progressCounts} from '../site/answer-ui.mjs';
 import {bookBytes,bookSections} from '../site/export.mjs';
@@ -10,6 +11,48 @@ const bank=JSON.parse(await readFile(new URL('../site/bank.json',import.meta.url
 const byId=new Map(bank.map(q=>[q.id,q]));
 const mao=JSON.parse(await readFile(new URL('../site/mao.json',import.meta.url),'utf8'));
 const history=JSON.parse(await readFile(new URL('../site/history.json',import.meta.url),'utf8'));
+
+const sixiu=JSON.parse(await readFile(new URL('../site/sixiu.json',import.meta.url),'utf8'));
+
+test('The course picker and account summaries agree with all shipped banks', async()=>{
+  for(const {name,file,total} of Object.values(courses)){
+    const {questions}=JSON.parse(await readFile(new URL('../site/'+file,import.meta.url),'utf8'));
+    assert.equal(questions.length,total,name);
+    assert.equal(new Set(questions.map(q=>q.id)).size,total,name);
+  }
+  assert.equal(courses.sixiu.name,'思修');
+  assert.equal(courses.sixiu.full,true);
+});
+
+test('Sixiu preserves printed gaps, 1,156 options, a full paper and export references',()=>{
+  const {questions}=sixiu;
+  assert.equal(sixiu.course,'思想道德与法治');
+  assert.equal(questions.length,278);
+  assert.equal(questions.reduce((n,q)=>n+q.options.length,0),1156);
+  for(const [kind,last,skip] of [['single',183,[16,146]],['multi',99,[6,62]]]){
+    const qs=questions.filter(q=>q.kind===kind);
+    assert.deepEqual(qs.map(q=>q.number),Array.from({length:last},(_,i)=>i+1).filter(n=>!skip.includes(n)));
+    for(const q of qs){
+      assert.equal(q.id,(kind==='single'?'SXS':'SXM')+String(q.number).padStart(3,'0'));
+      assert.ok(q.stem.trim()&&!q.stem.includes('答案：'));
+      assert.match(q.options.map(o=>o.key).join(''),kind==='single'?/^ABCD$/:/^ABCDE?$/);
+      assert.ok(q.options.every(o=>o.text.trim().length>0));
+      assert.ok(q.answer.length>0);
+      assert.equal(q.answer.length===1,kind==='single');
+      assert.equal(q.options.filter(o=>q.answer.includes(o.key)).map(o=>o.key).join(''),q.answer);
+    }
+  }
+  const lookup=new Map(questions.map(q=>[q.id,q]));
+  const paper=newTest(questions,100,0,'full');
+  assert.deepEqual(paper.ids,questions.map(q=>q.id));
+  assert.equal(paperPlan('full',questions).max,834);
+  paper.picks=Object.fromEntries(questions.map(q=>[q.id,q.answer]));
+  assert.deepEqual(testResult(paper,lookup),{right:278,wrong:0,unanswered:0,score:834,max:834});
+  const sections=bookSections(sixiu,{stars:['SXS183'],mistakes:['SXM099']},'all').sections;
+  assert.match(sections[0].items[0].stem,/单选题 第 183 题/);
+  assert.match(sections[1].items[0].stem,/多选题 第 99 题/);
+  assert.equal(sections[1].items[0].answer,'正确答案　A、B、C、D');
+});
 
 test('History keeps the printed numbering, all 2012 options and every answer',()=>{
   const {questions}=history;
@@ -137,7 +180,7 @@ test('Interrupted submission replay credits each paper once while a new paper ca
 test('Full-bank readiness gives partial credit and only reports 100 when every question is consolidated',()=>{
   const records={};
   assert.equal(measureReadiness([],records,0).percent,0);
-  for(const questions of [bank,mao.questions,history.questions]){
+  for(const questions of [bank,mao.questions,history.questions,sixiu.questions]){
     const total=questions.length,first=questions[0].id;
     records[first]={readiness:gradedEvidence(null,false)};
     assert.ok(measureReadiness(questions,records,0).percent>0);
@@ -174,8 +217,8 @@ test('Mao chapters preserve printed numbering, options and the printed multiple-
   const special=mao.questions.find(q=>q.id==='C01S17');
   assert.deepEqual([special.sourceKind,special.kind,special.answer],['single','multi','ACE']);
 });
-test('All three banks draw each requested paper without repeats and award 60 for a perfect paper',()=>{
-  for(const questions of [bank,mao.questions,history.questions]){
+test('All four banks draw each requested paper without repeats and award 60 for a perfect paper',()=>{
+  for(const questions of [bank,mao.questions,history.questions,sixiu.questions]){
     const lookup=new Map(questions.map(q=>[q.id,q]));
     for(const [format,single,multi] of [['single',20,0],['multi',0,12],['mixed',10,6]]){
       const length=single+multi,plan=paperPlan(format,questions);
@@ -257,7 +300,7 @@ test('Unattempted, wrong and correct answers partition an early submission',()=>
   assert.deepEqual(testResult(e,byId),{right:2,wrong:2,unanswered:12,score:8,max:60});
 });
 test('Review masks contain the canonical answer texts, including separate blanks',()=>{
-  for(const q of [...bank,...mao.questions,...history.questions]){
+  for(const q of [...bank,...mao.questions,...history.questions,...sixiu.questions]){
     const expected=q.options.filter(o=>q.answer.includes(o.key)).map(o=>o.text).join('；');
     assert.equal(filledAnswers(q).join('；').replace(/[、；;]/gu,''),expected.replace(/[、；;]/gu,''));
   }
